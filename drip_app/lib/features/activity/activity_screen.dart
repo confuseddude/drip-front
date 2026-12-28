@@ -5,15 +5,16 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/drip_image.dart';
-import '../../core/widgets/states.dart';
-import '../../core/widgets/pills.dart';
 import '../../core/widgets/tap.dart';
-import '../../core/widgets/top_bar.dart';
 import '../../data/models/notification.dart';
 import '../../routing/main_shell.dart';
+import '../profile/page_kit.dart';
+import '../profile/profile_view.dart';
+import '../social/followers_screen.dart';
 import 'activity_controller.dart';
 
+/// What's been going on: who followed, who liked a fit, who's asking to
+/// follow, new fits from people the user follows.
 class ActivityScreen extends ConsumerStatefulWidget {
   const ActivityScreen({super.key});
 
@@ -22,192 +23,228 @@ class ActivityScreen extends ConsumerStatefulWidget {
 }
 
 class _ActivityScreenState extends ConsumerState<ActivityScreen> {
-  NotificationFilter _filter = NotificationFilter.all;
-
-  static const _labels = {
-    NotificationFilter.all: 'ALL',
-    NotificationFilter.social: 'SOCIAL',
-    NotificationFilter.dripLab: 'DRIP LAB',
-  };
-
-  void _open(ActivityItem item) {
-    ref.read(activityProvider.notifier).markRead(item.id);
-    switch (item.kind) {
-      case NotificationKind.like:
-        context.push('/ootd/ootd_moto');
-      case NotificationKind.follow:
-        context.push('/u/${item.actor.replaceFirst('@', '')}');
-      case NotificationKind.save:
-        context.push('/wardrobe');
-      case NotificationKind.drip:
-        context.push('/stylist');
-    }
-  }
+  /// What was new when the page opened, so it stays marked while it's read.
+  Set<String>? _new;
 
   @override
   Widget build(BuildContext context) {
-    final activity = ref.watch(activityProvider);
-
+    final load = ref.watch(activityProvider);
+    final feed = load.value;
+    if (feed != null && _new == null) {
+      _new = {
+        for (final a in feed.items)
+          if (!a.isRead) a.id,
+      };
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(activityProvider.notifier).seen();
+      });
+    }
     return ShellPage(
-      child: Column(
-        children: [
-          DripTopBar(
-            title: 'NOTIFICATIONS',
-            leading: const BackGlyph(),
-            trailing: GlyphButton(
-              '⚙',
-              label: 'Notification settings',
-              onTap: () => context.push('/settings'),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: DripSegmented(
-              labels: [for (final f in NotificationFilter.values) _labels[f]!],
-              selected: _filter.index,
-              onTap: (i) =>
-                  setState(() => _filter = NotificationFilter.values[i]),
-            ),
-          ),
-          Expanded(
-            child: activity.whenDrip(
-              onRetry: () => ref.invalidate(activityProvider),
-              data: (all) {
-                final items = all.where((a) => a.matches(_filter)).toList();
-                if (items.isEmpty) {
-                  return const EmptyState(
-                    title: 'ALL CAUGHT UP',
-                    message: 'No notifications here right now.',
-                  );
-                }
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  children: [
-                    for (final a in items)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Dismissible(
-                          key: ValueKey(a.id),
-                          direction: DismissDirection.endToStart,
-                          onDismissed: (_) =>
-                              ref.read(activityProvider.notifier).dismiss(a.id),
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 20),
-                            decoration: BoxDecoration(
-                              color: AppColors.red.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              'CLEAR',
-                              style: AppText.mono(10, color: AppColors.red),
-                            ),
-                          ),
-                          child: _ActivityRow(item: a, onTap: () => _open(a)),
+      child: RefreshIndicator(
+        color: context.palette.accent,
+        backgroundColor: AppColors.surface,
+        onRefresh: () async {
+          _new = null;
+          ref.invalidate(activityProvider);
+          try {
+            await ref.read(activityProvider.future);
+          } catch (_) {
+            // The page says so.
+          }
+        },
+        child: NotificationListener<ScrollEndNotification>(
+          onNotification: (n) {
+            if (n.metrics.extentAfter < 400) {
+              ref.read(activityProvider.notifier).loadMore();
+            }
+            return false;
+          },
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final side = profileSide(box.maxWidth);
+              return CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  const SliverToBoxAdapter(
+                    child: PageHead('Activity', back: true),
+                  ),
+                  if (feed == null)
+                    SliverToBoxAdapter(
+                      child: load.hasError
+                          ? Trouble(
+                              'Check your connection and give it another go.',
+                              onRetry: () => ref.invalidate(activityProvider),
+                            )
+                          : const PeopleWaiting(),
+                    )
+                  else if (feed.items.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Blank(
+                        title: 'All quiet',
+                        body: 'Likes, new followers and fits from people you '
+                            'follow turn up here.',
+                        action: 'Build a fit',
+                        onAction: () => context.push('/studio/builder'),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.symmetric(horizontal: side),
+                      sliver: SliverList.builder(
+                        itemCount: feed.items.length,
+                        itemBuilder: (context, i) => _Line(
+                          item: feed.items[i],
+                          isNew: _new?.contains(feed.items[i].id) ?? false,
                         ),
                       ),
-                  ],
-                );
-              },
-            ),
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                ],
+              );
+            },
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _ActivityRow extends StatelessWidget {
-  const _ActivityRow({required this.item, required this.onTap});
-  final ActivityItem item;
-  final VoidCallback onTap;
+/// "2h", "3 days", said short.
+String since(DateTime? t, {DateTime? now}) {
+  if (t == null) return '';
+  final d = (now ?? DateTime.now()).difference(t);
+  if (d.inMinutes < 1) return 'now';
+  if (d.inHours < 1) return '${d.inMinutes} min ago';
+  if (d.inDays < 1) return '${d.inHours} h ago';
+  if (d.inDays == 1) return 'yesterday';
+  if (d.inDays < 14) return '${d.inDays} days ago';
+  return '${d.inDays ~/ 7} weeks ago';
+}
 
-  (String, Color) get _badge => switch (item.kind) {
-    NotificationKind.like => ('♥', AppColors.red),
-    NotificationKind.follow => ('👤', AppColors.cyan),
-    NotificationKind.save => ('🔖', AppColors.red),
-    NotificationKind.drip => ('✦', AppColors.cyan),
+class _Line extends ConsumerWidget {
+  const _Line({required this.item, required this.isNew});
+  final ActivityItem item;
+  final bool isNew;
+
+  static String _words(ActivityItem a) => switch (a.type) {
+    ActivityType.newFit => 'put up a new fit',
+    ActivityType.liked => 'likes your fit',
+    ActivityType.followed => 'follows you now',
+    ActivityType.followRequest =>
+      a.requestPending ? 'wants to follow you' : 'asked to follow you',
+    ActivityType.followAccepted => 'said yes. You can see their fits',
+    ActivityType.milestone => switch (a.data['likes'] ?? a.data['count']) {
+      final num n => 'Your fit reached ${n.toInt()} likes',
+      _ => 'Your fit is doing well',
+    },
+    ActivityType.other => '',
   };
 
   @override
-  Widget build(BuildContext context) {
-    final (glyph, glyphColor) = _badge;
-    return Tap(
-      onTap: onTap,
-      semanticLabel: '${item.actor} ${item.action}',
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: item.isRead
-                ? AppColors.cream.withValues(alpha: 0.06)
-                : context.palette.accent.withValues(alpha: 0.45),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.elevated, width: 1.5),
-              ),
-              child: ClipOval(child: DripImage(item.avatar)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final words = _words(item);
+    final who = item.actor;
+    // A kind this build doesn't know: nothing sensible to say.
+    if (words.isEmpty) return const SizedBox.shrink();
+    final to = item.fitId != null && item.type != ActivityType.followed
+        ? '/outfit/${item.fitId}'
+        : who == null
+        ? null
+        : '/u/${who.handle}';
+    final when = since(item.createdAt);
+    return Row(
+      children: [
+        Expanded(
+          child: Tap(
+            onTap: to == null ? null : () => context.push(to),
+            scale: 0.99,
+            semanticLabel:
+                '${isNew ? 'New. ' : ''}${who?.name ?? ''} $words. $when',
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
                 children: [
-                  Text.rich(
-                    TextSpan(
+                  SizedBox(
+                    width: 14,
+                    child: isNew
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: context.palette.accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          )
+                        : null,
+                  ),
+                  if (who != null)
+                    Avatar(who, size: 48)
+                  else
+                    const SizedBox.square(
+                      dimension: 48,
+                      child: Icon(
+                        Icons.favorite_rounded,
+                        size: 26,
+                        color: AppColors.cream,
+                      ),
+                    ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextSpan(
-                          text: item.actor,
-                          style: AppText.manrope(12, weight: FontWeight.w700),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              if (who != null)
+                                TextSpan(
+                                  text: '${who.name} ',
+                                  style: AppText.manrope(
+                                    15,
+                                    weight: FontWeight.w800,
+                                  ),
+                                ),
+                              TextSpan(text: words),
+                            ],
+                          ),
+                          style: AppText.manrope(15, lineHeight: 20),
                         ),
-                        TextSpan(
-                          text: ' ${item.action}',
-                          style: AppText.manrope(12, color: AppColors.muted),
-                        ),
+                        if (when.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              when,
+                              style: AppText.manrope(
+                                13,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.detail,
-                    style: AppText.mono(
-                      10,
-                      color: item.kind == NotificationKind.like
-                          ? AppColors.red
-                          : AppColors.cyan,
+                  if (item.fitImage != null) ...[
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 46,
+                      height: 58,
+                      child: FitPicture(image: item.fitImage!, radius: 9),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.timeAgo,
-                    style: AppText.mono(8, color: AppColors.dim),
-                  ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.elevated,
-                shape: BoxShape.circle,
-              ),
-              child: Text(glyph, style: AppText.inter(12, color: glyphColor)),
-            ),
-          ],
+          ),
         ),
-      ),
+        if (item.requestPending && who != null)
+          RequestButtons(
+            who,
+            onDone: () => ref.read(activityProvider.notifier).answered(item.id),
+          ),
+      ],
     );
   }
 }

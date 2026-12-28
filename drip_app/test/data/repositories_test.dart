@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:drip/core/utils/format.dart';
 import 'package:drip/data/mock/mock_users.dart';
+import 'package:drip/data/models/user.dart';
 import 'package:drip/data/models/account.dart';
 import 'package:drip/data/models/outfit.dart';
 import 'package:drip/data/models/wardrobe.dart';
@@ -56,19 +57,18 @@ void main() {
   });
 
   group('SocialRepository', () {
-    test('follow state persists to the local store', () async {
-      final store = await _store();
-      final repo = MockSocialRepository(store);
-      expect(await repo.followingHandles(), isNot(contains('lxna.fits')));
-      await repo.setFollowing('lxna.fits', follow: true);
-      expect(await repo.followingHandles(), contains('lxna.fits'));
-      // A new repository (app restart) reads the persisted set.
-      final reborn = MockSocialRepository(store);
-      expect(await reborn.followingHandles(), contains('lxna.fits'));
+    test('following an open account sticks, a private one waits', () async {
+      final repo = MockSocialRepository();
+      expect(await repo.follow('zayidk'), FollowStatus.accepted);
+      expect((await repo.user('zayidk'))!.isFollowing, isTrue);
+      expect(await repo.follow('ghost_tech'), FollowStatus.pending);
+      expect((await repo.user('ghost_tech'))!.isFollowing, isFalse);
+      await repo.unfollow('zayidk');
+      expect((await repo.user('zayidk'))!.isFollowing, isFalse);
     });
 
     test('resolves users and reports unknown handles as null', () async {
-      final repo = MockSocialRepository(await _store());
+      final repo = MockSocialRepository();
       expect((await repo.user('sofiamae'))?.name, 'Sofia Mae');
       expect(await repo.user('nobody_here'), isNull);
       expect((await repo.user(MockUsers.meHandle))?.name, 'Taylor Vance');

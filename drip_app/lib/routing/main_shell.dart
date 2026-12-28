@@ -18,10 +18,7 @@ export '../core/tab_direction.dart';
 NavTab? navTabFor(String path) {
   bool starts(String p) => path == p || path.startsWith('$p/');
 
-  if (starts('/home') ||
-      starts('/discover') ||
-      starts('/search') ||
-      starts('/photoshoot')) {
+  if (starts('/home') || starts('/search')) {
     return NavTab.home;
   }
   if (starts('/scroll')) return NavTab.scroll;
@@ -33,6 +30,7 @@ NavTab? navTabFor(String path) {
       starts('/u') ||
       starts('/followers') ||
       starts('/following') ||
+      starts('/wishlist') ||
       starts('/activity') ||
       starts('/settings')) {
     return NavTab.you;
