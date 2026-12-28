@@ -38,7 +38,8 @@ class GenJob {
   );
 }
 
-/// A fit the user built in the Studio (`/studio/fits`). Private to them.
+/// A fit the user built in the Studio (`/studio/fits`). Private to them until
+/// they publish it.
 class UserFit {
   const UserFit({
     required this.id,
@@ -50,11 +51,33 @@ class UserFit {
     this.dripRate,
     this.price,
     this.updatedAt,
+    this.usesWardrobe = false,
+    this.published = false,
+    this.publishedFitId,
+    this.category,
+    this.caption,
+    this.removed = false,
+    this.likeCount = 0,
   });
 
   final String id;
   final String name;
   final String? baseFitId;
+
+  /// Has at least one of the user's own pieces in it.
+  final bool usesWardrobe;
+
+  /// On the user's profile and in the Scroll, as the fit [publishedFitId].
+  final bool published;
+  final String? publishedFitId;
+
+  /// The occasion it was published under, and the line that went with it.
+  final String? category;
+  final String? caption;
+
+  /// Taken down by Drip: it can't be published again.
+  final bool removed;
+  final int likeCount;
 
   /// Keyed by canvas key (TOPS, ACCESSORIES, ACCESSORIES:2…; see
   /// [StudioSlots.canvasKey]).
@@ -71,6 +94,22 @@ class UserFit {
   final int? dripRate;
   final int? price;
   final DateTime? updatedAt;
+
+  /// The same fit, taken off the user's profile.
+  UserFit offProfile() => UserFit(
+    id: id,
+    name: name,
+    pieces: pieces,
+    boxes: boxes,
+    stack: stack,
+    baseFitId: baseFitId,
+    dripRate: dripRate,
+    price: price,
+    updatedAt: updatedAt,
+    usesWardrobe: usesWardrobe,
+    category: category,
+    caption: caption,
+  );
 
   factory UserFit.fromJson(Map<String, dynamic> json) {
     final pieces = <String, StudioPiece>{};
@@ -107,6 +146,13 @@ class UserFit {
       dripRate: (json['dripRate'] as num?)?.round(),
       price: moneyAmount(json['price']),
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
+      usesWardrobe: json['usesWardrobe'] as bool? ?? false,
+      published: json['published'] as bool? ?? json['status'] == 'live',
+      publishedFitId: json['publishedFitId'] as String?,
+      category: json['category'] as String?,
+      caption: json['caption'] as String?,
+      removed: json['status'] == 'removed',
+      likeCount: (json['likeCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

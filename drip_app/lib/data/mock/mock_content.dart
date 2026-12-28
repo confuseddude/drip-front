@@ -639,48 +639,38 @@ abstract final class MockContent {
   static final List<ActivityItem> activity = [
     ActivityItem(
       id: 'a1',
-      kind: NotificationKind.like,
-      actor: '@alex_retro',
-      avatar: _img('avatar_alex_retro'),
-      action: 'liked your OOTD',
-      detail: 'Moto Night Fit',
-      timeAgo: '2m ago',
+      type: ActivityType.liked,
+      actor: MockUsers.zayid,
+      fitId: 'o_cyber_era',
+      fitImage: _img('profile_fit_1'),
+      createdAt: DateTime.now().subtract(const Duration(minutes: 2)),
     ),
     ActivityItem(
       id: 'a2',
-      kind: NotificationKind.follow,
-      actor: '@sam_grng',
-      avatar: _img('avatar_sam_grng'),
-      action: 'started following you',
-      detail: 'Sector 77 DNA matched',
-      timeAgo: '15m ago',
+      type: ActivityType.followRequest,
+      actor: MockUsers.luna,
+      requestPending: true,
+      createdAt: DateTime.now().subtract(const Duration(minutes: 15)),
     ),
     ActivityItem(
       id: 'a3',
-      kind: NotificationKind.save,
-      actor: '@rai.core',
-      avatar: _img('avatar_rai_core'),
-      action: 'saved your fit',
-      detail: 'Tough Leather Biker',
-      timeAgo: '1h ago',
+      type: ActivityType.followed,
+      actor: MockUsers.sofia,
+      createdAt: DateTime.now().subtract(const Duration(hours: 3)),
       isRead: true,
     ),
     ActivityItem(
       id: 'a4',
-      kind: NotificationKind.drip,
-      actor: 'Taylor Vance',
-      avatar: _img('avatar_taylor_activity'),
-      action: 'created a new fit for you:',
-      detail: 'Cobalt Overcoat core',
-      timeAgo: '3h ago',
+      type: ActivityType.newFit,
+      actor: MockUsers.kenji,
+      fitId: 'o_baggy',
+      fitImage: _img('discover_baggy_era'),
+      createdAt: DateTime.now().subtract(const Duration(days: 2)),
       isRead: true,
     ),
   ];
 
   // ------------------------------------------------------------ social
-
-  static const followersTotal = 12420;
-  static const followingTotal = 512;
 
   static final List<DripUser> followers = [
     MockUsers.neo,
@@ -688,24 +678,6 @@ abstract final class MockContent {
     MockUsers.luna,
     MockUsers.kenji,
   ];
-
-  static final List<DripUser> following = [
-    MockUsers.acne,
-    MockUsers.sofia,
-    MockUsers.ghost,
-    MockUsers.era,
-  ];
-
-  /// Handles the signed-in user follows on first launch (drives the mutual /
-  /// unfollow state on the Followers and Following screens).
-  static const seedFollowing = {
-    'acne_studios',
-    'sofiamae',
-    'ghost_tech',
-    'editorial_era',
-    'neo_grunge_77',
-    'zayidk',
-  };
 
   static final List<DripUser> suggestedCreators = [
     DripUser(
@@ -737,19 +709,6 @@ abstract final class MockContent {
       tagline: 'Curated Brands · Archive',
     ),
   ];
-
-  /// Posts shown in each profile tab. Falls back to these pools for handles that
-  /// have no bespoke content.
-  static Map<String, List<Outfit>> profileFits = {
-    MockUsers.meHandle: [
-      outfits.firstWhere((o) => o.id == 'o_cyber_era'),
-      outfits.firstWhere((o) => o.id == 'o_vintage_oversize'),
-    ],
-    'sofiamae': [
-      outfits.firstWhere((o) => o.id == 'o_parachute'),
-      outfits.firstWhere((o) => o.id == 'o_raw_hoodie'),
-    ],
-  };
 
   // ------------------------------------------------------------- onboarding
 
