@@ -247,7 +247,7 @@ class _Paint extends StatelessWidget {
                   maxScaleFactor: 1.3,
                   child: Text(
                     banned ? 'No ${name.toLowerCase()}' : name,
-                    maxLines: 1,
+                    maxLines: banned ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.manrope(
                       14,

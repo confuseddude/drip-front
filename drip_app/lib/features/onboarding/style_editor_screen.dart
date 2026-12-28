@@ -36,7 +36,7 @@ enum StylePart {
   ),
   sizes('Sizes', 'How you like it to sit, and the sizes you know.'),
   skin('Skin tone', 'For colour theory: the shades that light you up.'),
-  closet('Already in your closet', 'So the feed can build around it.');
+  closet('Your closet', 'What you already own, so the feed builds on it.');
 
   const StylePart(this.label, this.body);
   final String label;

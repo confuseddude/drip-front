@@ -25,6 +25,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/support/fakes.dart';
+import '../test/support/onboarding.dart' show ReasonedFeed;
 import '../test/test_fonts.dart';
 
 const _out = String.fromEnvironment('OUT', defaultValue: 'build/shots');
@@ -106,6 +107,7 @@ Future<void> _boot(
             signedIn: signedIn,
             account: account,
             tryOns: tryOns,
+            feed: ReasonedFeed(),
           ),
           modelPhotoPickerProvider.overrideWithValue(
             (_) async => XFile.fromData(photo, name: 'me.webp'),

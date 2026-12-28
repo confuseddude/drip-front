@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drip/core/platform/shop_link.dart';
 import 'package:drip/core/widgets/tap.dart';
 import 'package:drip/data/providers.dart';
@@ -8,6 +10,7 @@ import 'package:drip/features/auth/sign_in_screen.dart';
 import 'package:drip/features/home/home_screen.dart';
 import 'package:drip/features/onboarding/first_fits.dart';
 import 'package:drip/features/onboarding/onboarding_flow.dart';
+import 'package:drip/features/onboarding/taste.dart';
 import 'package:drip/features/scroll/fashion_scroll_screen.dart';
 import 'package:drip/features/session/session_controller.dart';
 import 'package:drip/routing/app_router.dart';
@@ -336,7 +339,7 @@ void main() {
       await t.tap(find.text('Continue with Google'));
       await settle(t, 300);
       expect(
-        find.text('Couldn’t open Google sign-in. Try again.'),
+        find.text('COULDN’T OPEN GOOGLE SIGN-IN. TRY AGAIN.'),
         findsOneWidget,
       );
       expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -420,7 +423,7 @@ void main() {
       },
     );
     await tapText(t, 'Front');
-    await tapText(t, 'Choose from your photos');
+    await tapText(t, 'Choose from my photos');
     // A photo alone isn't enough.
     await tapText(t, 'Use these photos');
     expect(tryOns.photos, 0);
@@ -433,6 +436,42 @@ void main() {
     expect(tryOns.consented, isTrue);
     expect(tryOns.photos, 1);
     expect(find.byType(FirstFits), findsOneWidget);
+  });
+
+  test('a fit says why it’s there only when that’s true', () {
+    final picks = OnboardingState.fromPrefs(
+      (jsonDecode(fullPicks) as Map).cast<String, dynamic>(),
+    );
+    String? why(int i) => whyThisFit(ReasonedFeed.fits[i], picks);
+    expect(why(0), 'In your black, good for concerts');
+    expect(why(1), 'Urban Monkey is in it, inside your budget');
+    expect(why(2), 'In your black');
+    // Nothing they asked for: no made-up reason.
+    expect(why(3), isNull);
+  });
+
+  testWidgets('first fits show their reasons, and one opens on that fit', (
+    t,
+  ) async {
+    await boot(
+      t,
+      signedIn: true,
+      feed: ReasonedFeed(),
+      prefs: {
+        'onboarding.firstRun': true,
+        'onboarding.step': 'fits',
+        'onboarding.flow': fullPicks,
+      },
+    );
+    expect(find.text('In your black, good for concerts'), findsOneWidget);
+    expect(find.text('Urban Monkey is in it, inside your budget'), findsOne);
+    await t.tap(find.text('Urban Monkey is in it, inside your budget'));
+    await settle(t, 1200);
+    expect(find.byType(FashionScrollScreen), findsOneWidget);
+    expect(
+      container.read(routerProvider).state.uri.queryParameters['id'],
+      'f2',
+    );
   });
 
   testWidgets('first fits can’t load: says so, and still lets them in', (

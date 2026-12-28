@@ -131,12 +131,16 @@ class _SignInViewState extends ConsumerState<SignInView> {
                           BigTitle(widget.title, size: 34),
                           const SizedBox(height: 10),
                           if (line != null) ...[
-                            Text(
-                              '$line.',
-                              style: AppText.manrope(
-                                18,
-                                weight: FontWeight.w700,
-                                lineHeight: 25,
+                            // Already large: it leaves room for the button.
+                            MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.4,
+                              child: Text(
+                                '$line.',
+                                style: AppText.manrope(
+                                  18,
+                                  weight: FontWeight.w700,
+                                  lineHeight: 25,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 8),

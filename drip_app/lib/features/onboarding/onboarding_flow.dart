@@ -182,6 +182,16 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // Resumed right at the sign-in (an older version could leave someone
+    // there): their answers have to be waiting for the account.
+    if (_step == OnboardStep.keep) {
+      unawaited(ref.read(sessionProvider.notifier).holdPicks());
+    }
+  }
+
+  @override
   void dispose() {
     _next?.cancel();
     super.dispose();

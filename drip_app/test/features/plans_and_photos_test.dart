@@ -119,7 +119,7 @@ void main() {
       );
       await open(t, '/me/model', tryOns: tryOns);
       await tapText(t, 'Front');
-      await tapText(t, 'Choose from your photos');
+      await tapText(t, 'Choose from my photos');
       await tapText(t, 'Use these photos');
       expect(tryOns.photos, 0);
       await t.tap(find.textContaining('I’m 18 or older'));

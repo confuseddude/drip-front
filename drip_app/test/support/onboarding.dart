@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drip/app.dart';
 import 'package:drip/core/platform/shop_link.dart';
 import 'package:drip/core/widgets/tap.dart';
+import 'package:drip/data/models/outfit.dart';
 import 'package:drip/data/repositories/account_repository.dart';
 import 'package:drip/data/repositories/feed_repository.dart';
 import 'package:drip/data/repositories/tryon_repository.dart';
@@ -30,6 +31,48 @@ const tastePicks =
     '"occasions":["concert"]}';
 
 late ProviderContainer container;
+
+/// Four fits as `GET /scroll` sends them, each with something [fullPicks]
+/// asked for.
+class ReasonedFeed extends MockFeedRepository {
+  static final fits = [
+    for (final (id, title, image, band, formality, hex, brand) in const [
+      (
+        'f1', 'Night bus denim', 'discover_baggy_era', 'in', 1, //
+        '#15161C', 'Nobero',
+      ),
+      (
+        'f2', 'Corduroy and stripes', 'discover_pastel_shock', 'in', 4, //
+        '#7A4B32', 'Urban Monkey',
+      ),
+      (
+        'f3', 'The long grey coat', 'discover_gray_overcoat', 'stretch', 4, //
+        '#1B1B1F', 'Snitch',
+      ),
+      (
+        'f4', 'Workshop black', 'builder_model', 'over', 5, //
+        '#A0B0C0', 'Snitch',
+      ),
+    ])
+      Outfit.fromJson({
+        'id': id,
+        'title': title,
+        'image': 'assets/images/$image.jpg',
+        'budgetBand': band,
+        'formality': formality,
+        'palette': [
+          {'hex': hex, 'name': 'x'},
+        ],
+        'pieces': [
+          {'id': '$id-1', 'slot': 'top', 'name': 'Top', 'brand': brand},
+        ],
+      }),
+  ];
+
+  @override
+  Future<FeedPage> page({String? cursor, String? occasion}) async =>
+      FeedPage(items: fits);
+}
 
 /// A phone with [has] installed. [takes]: whether an app accepts a link.
 class FakePhone implements StoreApps {
