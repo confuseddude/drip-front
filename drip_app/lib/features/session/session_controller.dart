@@ -211,7 +211,16 @@ class SessionController extends Notifier<SessionState> {
     final store = ref.read(localStoreProvider);
     await ref.read(onboardingProvider.notifier).saveAll();
     try {
-      await _push(await ref.read(accountRepositoryProvider).me());
+      final me = await ref.read(accountRepositoryProvider).me();
+      if (store.prefsPending &&
+          store.picksOwner != me.id &&
+          _hasPicks(me.onboardingPrefs)) {
+        // The account couldn't be read at sign-in, and it turns out to be a
+        // returning user's: ask, as we would have then.
+        ref.read(picksSyncProvider.notifier).set(PicksSync.conflict);
+        throw StateError('these picks clash with saved ones');
+      }
+      await _push(me);
     } catch (_) {
       // Kept on the device: the next launch sends them.
       await store.setPrefsPending(true);

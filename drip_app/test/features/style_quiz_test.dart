@@ -69,7 +69,7 @@ void main() {
 
     for (final (i, q) in styleQuiz.indexed) {
       expect(find.text(q.question.toUpperCase()), findsOneWidget);
-      expect(find.text('${i + 1}/${styleQuiz.length}'), findsOneWidget);
+      expect(find.text('${i + 1} of ${styleQuiz.length}'), findsOneWidget);
       await t.tap(find.text(q.options.first.label));
       await settle(t, 800);
     }
@@ -101,10 +101,10 @@ void main() {
     await boot(t);
     container.read(routerProvider).push('/quiz');
     await settle(t);
-    await t.tap(find.text('SKIP'));
+    await t.tap(find.text('Skip'));
     await settle(t);
     expect(find.text(styleQuiz[1].question.toUpperCase()), findsOneWidget);
-    await t.tap(find.text('BACK'));
+    await t.tap(find.text('Back'));
     await settle(t);
     expect(find.text(styleQuiz[0].question.toUpperCase()), findsOneWidget);
   });

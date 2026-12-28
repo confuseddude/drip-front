@@ -116,8 +116,9 @@ void main() {
     c.read(onboardingProvider.notifier)
       ..toggleMood('preppy')
       ..toggleGenre('Gorpcore')
-      ..setName('Taylor');
-    await c.read(sessionProvider.notifier).completeOnboarding();
+      ..setSizes(const Sizes(top: 'M', shoe: 8))
+      ..setSkin(tone: 'monk-7');
+    await c.read(sessionProvider.notifier).holdPicks();
     expect(c.read(sessionProvider).signedIn, isFalse);
     expect(c.read(localStoreProvider).prefsPending, isTrue);
 
@@ -130,7 +131,8 @@ void main() {
     final me = await c.read(accountRepositoryProvider).me();
     expect(me.onboardingPrefs['moods'], ['preppy']);
     expect(me.onboardingPrefs['genres'], ['Gorpcore']);
-    expect(me.onboardingPrefs['name'], 'Taylor');
+    expect(me.onboardingPrefs['sizes'], {'top': 'M', 'shoe': 'UK 8'});
+    expect(me.skinTone, 'monk-7');
     expect(me.styleTags, ['preppy', 'gorpcore']);
 
     await c.read(sessionProvider.notifier).logout();

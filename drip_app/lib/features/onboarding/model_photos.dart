@@ -143,7 +143,7 @@ class ModelPhotosController extends Notifier<ModelPhotosState> {
 }
 
 final modelPhotosProvider =
-    NotifierProvider<ModelPhotosController, ModelPhotosState>(
+    NotifierProvider.autoDispose<ModelPhotosController, ModelPhotosState>(
       ModelPhotosController.new,
     );
 
