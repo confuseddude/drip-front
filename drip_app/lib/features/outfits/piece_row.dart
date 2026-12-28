@@ -34,47 +34,55 @@ class PieceRow extends ConsumerWidget {
         ? '${piece.slot[0]}${piece.slot.substring(1).toLowerCase()}'
         : piece.name;
     final store = piece.brand;
+    void open() => openProductPage(context, piece);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
+          ExcludeSemantics(
             child: Tap(
-              onTap: () => openProductPage(context, piece),
-              semanticLabel: shop
-                  ? '$name. Open it at ${store.isEmpty ? 'the shop' : store}'
-                  : '$name. No shop link yet',
+              onTap: open,
               scale: 0.985,
-              child: ExcludeSemantics(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 84,
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.elevated,
-                        borderRadius: BorderRadius.circular(
-                          16 * context.palette.roundness,
-                        ),
+              child: Container(
+                width: 72,
+                height: 84,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.elevated,
+                  borderRadius: BorderRadius.circular(
+                    16 * context.palette.roundness,
+                  ),
+                ),
+                child: piece.image == null || piece.image!.isEmpty
+                    ? const Icon(
+                        Icons.checkroom_rounded,
+                        color: AppColors.muted,
+                      )
+                    : DripImage(
+                        piece.imageSmall ?? piece.image!,
+                        fit: BoxFit.contain,
+                        logicalWidth: 72,
+                        backdrop: false,
+                        instead: const SizedBox.shrink(),
                       ),
-                      child: piece.image == null || piece.image!.isEmpty
-                          ? const Icon(
-                              Icons.checkroom_rounded,
-                              color: AppColors.muted,
-                            )
-                          : DripImage(
-                              piece.imageSmall ?? piece.image!,
-                              fit: BoxFit.contain,
-                              logicalWidth: 72,
-                              backdrop: false,
-                              instead: const SizedBox.shrink(),
-                            ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Tap(
+                  onTap: open,
+                  semanticLabel: shop
+                      ? '$name. Open it at ${store.isEmpty ? 'the shop' : store}'
+                      : '$name. No shop link yet',
+                  scale: 0.985,
+                  child: ExcludeSemantics(
+                    child: SizedBox(
+                      width: double.infinity,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -111,26 +119,38 @@ class PieceRow extends ConsumerWidget {
                               lineHeight: 19,
                             ),
                           ),
-                          if (tryOn && id != null)
-                            TextAction(
-                              'Try it on',
-                              padding: EdgeInsets.zero,
-                              onTap: () => startTryOn(
-                                context,
-                                ref,
-                                TryOnRequest.pieces(
-                                  [id],
-                                  title: name,
-                                  image: piece.image,
-                                ),
-                              ),
-                            ),
                         ],
                       ),
                     ),
+                  ),
+                ),
+                Wrap(
+                  spacing: 20,
+                  children: [
+                    if (shop)
+                      TextAction(
+                        'Shop it',
+                        padding: EdgeInsets.zero,
+                        color: tryOn ? AppColors.cream : null,
+                        onTap: open,
+                      ),
+                    if (tryOn && id != null)
+                      TextAction(
+                        'Try it on',
+                        padding: EdgeInsets.zero,
+                        onTap: () => startTryOn(
+                          context,
+                          ref,
+                          TryOnRequest.pieces(
+                            [id],
+                            title: name,
+                            image: piece.image,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-              ),
+              ],
             ),
           ),
           if (id != null)

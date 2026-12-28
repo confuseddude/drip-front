@@ -159,6 +159,9 @@ class _TryOnSetupSheetState extends ConsumerState<TryOnSetupSheet> {
           _ when e.isRateLimited =>
             "That's three models this month, which is the limit. Your last "
                 'one still works.',
+          _ when e.code == 'gen_unavailable' =>
+            'Try-ons are taking a break. Your photo is in, so come back in a '
+                'bit.',
           _ when e.isNotFound =>
             "Try-ons aren't switched on yet. Give it a day or two.",
           _ when e.status >= 500 => 'That broke on our side. Try again.',

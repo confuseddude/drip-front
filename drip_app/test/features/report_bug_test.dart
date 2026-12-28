@@ -139,7 +139,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
 
-    final share = t.getRect(find.byIcon(Icons.send_outlined));
+    final share = t.getRect(find.bySemanticsLabel('Share'));
     final bug = t.getRect(find.byIcon(Icons.outlined_flag_rounded));
     expect(bug.top, greaterThan(share.bottom), reason: 'below Share');
 

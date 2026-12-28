@@ -143,7 +143,7 @@ void main() {
       expect(me.onboardingPrefs['season'], 'soft-summer');
       expect(_c.read(onboardingProvider).moodIds, {'y2k', 'streetwear'});
       expect(find.byType(HomeScreen), findsOneWidget);
-      expect(find.text('YOUR DRIP IS UPDATED'), findsOneWidget);
+      expect(find.text('Your Drip is updated'), findsOneWidget);
     });
 
     testWidgets('"keep" leaves the saved Drip exactly as it was', (t) async {
@@ -155,7 +155,7 @@ void main() {
       expect(_c.read(onboardingProvider).brands, {'Zara'});
       expect(find.byType(HomeScreen), findsOneWidget);
       expect(
-        find.text('WELCOME BACK. YOUR SAVED DRIP IS UNCHANGED'),
+        find.text('Welcome back. Your saved Drip is unchanged'),
         findsOneWidget,
       );
     });

@@ -136,10 +136,9 @@ void main() {
     await settle(t, 900);
 
     // Home feed.
-    expect(find.text("TODAY'S PICK"), findsOneWidget);
-    expect(find.text('Ask Taylor'), findsOneWidget);
-    await scrollHomeTo(t, find.text('SHOP BY OCCASION'));
-    expect(find.text('SHOP BY OCCASION'), findsOneWidget);
+    expect(find.text("Today's pick"), findsOneWidget);
+    await scrollHomeTo(t, find.text('Shop by occasion'));
+    expect(find.text('Shop by occasion'), findsOneWidget);
 
     // Like the first fit in the Fashion Scroll, then come back Home.
     final first = container.read(feedProvider).requireValue.items.first;
@@ -275,7 +274,7 @@ void main() {
   ) async {
     await boot(t, signedIn: true, prefs: {'session.onboarded': true});
     await settle(t, 3200);
-    expect(find.text("TODAY'S PICK"), findsOneWidget);
+    expect(find.text("Today's pick"), findsOneWidget);
   });
 
   testWidgets(

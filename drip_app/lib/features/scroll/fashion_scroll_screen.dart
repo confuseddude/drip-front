@@ -1134,7 +1134,7 @@ class _ShopStrip extends ConsumerWidget {
     final n = outfit.pieces.length;
     final faces = [
       for (final p in outfit.pieces)
-        if (p.image != null && p.image!.isNotEmpty) p.image!,
+        if (p.image?.isNotEmpty ?? false) p.imageSmall ?? p.image!,
     ].take(3).toList();
     final band = _band(outfit.budgetBand);
     return Tap(

@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'package:drip/app.dart';
 import 'package:drip/core/widgets/drip_image.dart';
+import 'package:drip/core/widgets/drip_picture.dart';
 import 'package:drip/data/models/outfit.dart';
 import 'package:drip/data/repositories/feed_repository.dart';
 import 'package:drip/features/home/home_screen.dart';
@@ -47,10 +48,10 @@ Future<void> _serve() async {
   });
 }
 
-Outfit _fit(int i) {
+Map<String, dynamic> _fit(int i) {
   final base = 'http://127.0.0.1:${_server.port}';
   final n = i.isEven ? 'lime' : 'mint';
-  return Outfit.fromJson({
+  return {
     'id': 'fit_$i',
     'title': 'Fit $i',
     'kind': 'collage',
@@ -71,7 +72,7 @@ Outfit _fit(int i) {
           'image': '$base/$i/${n}_$p.webp',
         },
     ],
-  });
+  };
 }
 
 class _SlowFeed extends MockFeedRepository {
@@ -83,7 +84,9 @@ class _SlowFeed extends MockFeedRepository {
     String? brand,
   }) async {
     await Future<void>.delayed(_apiDelay);
-    return FeedPage(items: [for (var i = 0; i < 10; i++) _fit(i)]);
+    return FeedPage.fromJson({
+      'items': [for (var i = 0; i < 10; i++) _fit(i)],
+    });
   }
 }
 
@@ -123,11 +126,17 @@ void main() {
     SharedPreferences.setMockInitialValues({'session.onboarded': true});
     final sp = await SharedPreferences.getInstance();
     final cache = PaintingBinding.instance.imageCache;
+    // Where the phone would keep pictures between launches.
+    final disk = (await t.runAsync(
+      () => Directory.systemTemp.createTemp('drip_perf'),
+    ))!;
+    PictureStore.folder = Future.value(disk);
 
     Future<void> launch(String name) async {
       cache
         ..clear()
         ..clearLiveImages();
+      DripPicture.forgetClient();
       _requests = 0;
       _bytes = 0;
       final c = await _launch(t, sp);
@@ -195,7 +204,11 @@ void main() {
 
     await t.pump(const Duration(seconds: 6));
     await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(seconds: 6));
-    await t.runAsync(_server.close);
+    await t.pump(const Duration(seconds: 20));
+    await t.pump(const Duration(seconds: 20));
+    await t.runAsync(() async {
+      await _server.close(force: true);
+      await disk.delete(recursive: true);
+    });
   });
 }

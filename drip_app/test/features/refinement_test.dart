@@ -241,22 +241,22 @@ void main() {
     testWidgets('Home has no stories: Drip shares out instead', (t) async {
       await openHome(t);
       expect(find.text('Your story'), findsNothing);
-      expect(find.text("TODAY'S PICK"), findsOneWidget);
+      expect(find.text("Today's pick"), findsOneWidget);
     });
   });
 
   group('home → fashion scroll', () {
     testWidgets('an occasion card opens the Scroll on fits for it', (t) async {
       await openHome(t);
-      await scrollHomeTo(t, find.text('SHOP BY OCCASION'));
-      expect(find.text('SHOP BY OCCASION'), findsOneWidget);
-      await t.ensureVisible(find.text('DATE NIGHT'));
+      await scrollHomeTo(t, find.text('Shop by occasion'));
+      expect(find.text('Shop by occasion'), findsOneWidget);
+      await t.ensureVisible(find.text('Date night'));
       await settle(t, 300);
-      await t.tap(find.text('DATE NIGHT'));
+      await t.tap(find.text('Date night'));
       await settle(t, 1200);
       expect(find.byType(FashionScrollScreen), findsOneWidget);
       // The top bar's occasion pill names it.
-      expect(find.text('Date night'), findsOneWidget);
+      expect(find.text('Date night'), findsWidgets);
       container.read(routerProvider).pop();
       await settle(t, 700);
       expect(loc(container), '/home');
@@ -267,7 +267,7 @@ void main() {
       await settle(t, 1600);
       container.read(routerProvider).go('/scroll?id=o_gray');
       await settle(t, 900);
-      expect(find.text('GRAY OVERCOAT'), findsOneWidget);
+      expect(find.text('Gray Overcoat'), findsOneWidget);
     });
 
     testWidgets('double-tap likes with feedback', (t) async {
@@ -306,7 +306,7 @@ void main() {
       await t.tap(tapLabelled('Save'));
       await settle(t, 400);
       expect(container.read(fitMarksProvider).isSaved('o_gray'), isTrue);
-      expect(find.text('SAVED TO YOUR VAULT'), findsOneWidget);
+      expect(find.text('Saved.'), findsOneWidget);
       // The library refetches (with the saved fit) and the toast times out.
       await settle(t, 3000);
       final lib = container.read(libraryProvider).requireValue;
@@ -321,9 +321,9 @@ void main() {
       container.read(routerProvider).go('/scroll?id=o_gray');
       await settle(t, 900);
       expect(tapLabelled('Comments'), findsNothing);
-      await t.tap(tapLabelled('Send'));
+      await t.tap(tapLabelled('Share'));
       await settle(t, 600);
-      expect(find.text('SEND THIS FIT'), findsOneWidget);
+      expect(find.text('Send this fit'), findsOneWidget);
       expect(find.textContaining('/f/o_gray'), findsOneWidget);
       for (final l in ['WhatsApp', 'Stories', 'Copy link', 'More']) {
         expect(tapLabelled(l), findsOneWidget, reason: l);
@@ -339,7 +339,7 @@ void main() {
       await settle(t, 900);
       await t.fling(find.byType(PageView), const Offset(0, -400), 1800);
       await settle(t, 1200);
-      expect(find.text('TOKYO NEON GRID'), findsOneWidget);
+      expect(find.text('Tokyo Neon Grid'), findsOneWidget);
     });
 
     testWidgets('the end of the feed is a caught-up card', (t) async {
@@ -352,7 +352,7 @@ void main() {
       await settle(t, 900);
       await t.fling(find.byType(PageView), const Offset(0, -400), 1800);
       await settle(t, 900);
-      expect(find.text("YOU'RE ALL CAUGHT UP"), findsOneWidget);
+      expect(find.text("That's all of them"), findsOneWidget);
     });
 
     testWidgets('an empty catalogue says fits are on their way', (t) async {
@@ -360,7 +360,7 @@ void main() {
       await settle(t, 1600);
       container.read(routerProvider).go('/scroll');
       await settle(t, 900);
-      expect(find.text('FRESH FITS INCOMING'), findsOneWidget);
+      expect(find.text('New fits are on their way'), findsOneWidget);
     });
   });
 

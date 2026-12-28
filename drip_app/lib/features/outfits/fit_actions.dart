@@ -29,7 +29,7 @@ Future<void> toggleSaveWithToast(
     if (context.mounted) {
       showDripToast(
         context,
-        saved ? 'Saved to your vault' : 'Removed from saved',
+        saved ? 'Saved.' : 'Not saved any more.',
       );
     }
   } on ApiException catch (e) {
