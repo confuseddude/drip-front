@@ -67,15 +67,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (!mounted || _left) return;
     _left = true;
     final session = ref.read(sessionProvider);
-    // Onboarding finished but its close never shown (the app was closed on
-    // the way back from Google): open on it, so a returning user still gets
-    // asked before anything on their account changes.
-    final ready = ref.read(localStoreProvider).firstRunPending;
+    // Signed in with onboarding still to finish: carry on where it stopped.
+    // So does a launch with picks still waiting for the account.
+    final store = ref.read(localStoreProvider);
+    final unfinished = store.firstRunPending || store.prefsPending;
     context.go(
       !session.signedIn
           ? '/welcome'
-          : ready
-          ? '/ready'
+          : unfinished
+          ? '/start'
           : '/home',
     );
   }

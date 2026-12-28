@@ -5,30 +5,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/constants/assets.dart';
 import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/widgets/app_button.dart';
 import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/overlays.dart';
 import '../../core/widgets/tap.dart';
+import '../onboarding/onboarding_widgets.dart';
+import '../onboarding/taste.dart';
 import '../session/session_controller.dart';
 
-/// Sign in (or sign up: the first sign-in creates the account). Google only
-/// for the beta; phone OTP and Apple slot in as more buttons later.
+/// "I already have an account", from the welcome.
+class SignInScreen extends StatelessWidget {
+  const SignInScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.base,
+    body: SignInView(
+      title: 'WELCOME BACK.',
+      body:
+          'Use the Google account you signed up with. New here after all? '
+          'Signing in makes your account.',
+      onBack: () => context.canPop() ? context.pop() : context.go('/welcome'),
+    ),
+  );
+}
+
+/// The wall: nothing past the first questions without an account. Google only
+/// for the beta; phone and Apple slot in as more buttons later.
 ///
 /// Google opens in the browser and comes back through the
 /// `com.drip.drip://login-callback` deep link; the router then moves on by
 /// itself as soon as the session exists.
-class SignInScreen extends ConsumerStatefulWidget {
-  const SignInScreen({super.key});
+class SignInView extends ConsumerStatefulWidget {
+  const SignInView({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.onBack,
+    this.showTaste = false,
+  });
+
+  final String title;
+  final String body;
+  final VoidCallback onBack;
+
+  /// Says back what they've just told us.
+  final bool showTaste;
 
   @override
-  ConsumerState<SignInScreen> createState() => _SignInScreenState();
+  ConsumerState<SignInView> createState() => _SignInViewState();
 }
 
-class _SignInScreenState extends ConsumerState<SignInScreen> {
+class _SignInViewState extends ConsumerState<SignInView> {
   bool _waiting = false;
   late final AppLifecycleListener _lifecycle;
   Timer? _resumeTimer;
@@ -63,104 +93,122 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     setState(() => _waiting = true);
     try {
       await ref.read(sessionProvider.notifier).signInWithGoogle();
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _waiting = false);
-      showDripToast(context, "Couldn't open Google sign-in. Try again.");
-    }
-  }
-
-  void _back() {
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      context.go('/welcome');
+      showDripToast(context, 'Couldn’t open Google sign-in. Try again.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottom = math.max(MediaQuery.paddingOf(context).bottom, 8.0);
-    return Scaffold(
-      backgroundColor: AppColors.base,
-      body: Stack(
-        fit: StackFit.expand,
+    final picks = ref.watch(onboardingProvider);
+    final line = widget.showTaste ? tasteLine(picks) : null;
+    final photos = MoodPhotos.forPicks(picks);
+    return LayoutBuilder(
+      builder: (context, box) => Stack(
         children: [
-          DripImage(Assets.image('welcome_bg')),
-          const ColoredBox(color: Color(0xE60E1018)),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  child: Tap(
-                    onTap: _back,
-                    semanticLabel: 'Back',
-                    child: const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        size: 18,
-                        color: AppColors.cream,
+          Column(
+            children: [
+              Expanded(
+                child: ExcludeSemantics(
+                  child: SafeArea(bottom: false, child: _Fan(photos: photos)),
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 560,
+                      maxHeight: box.maxHeight * 0.78,
+                    ),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              widget.title,
+                              style: AppText.display(34, lineHeight: 38),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (line != null) ...[
+                            Text(
+                              '$line.',
+                              style: AppText.manrope(
+                                18,
+                                weight: FontWeight.w700,
+                                lineHeight: 25,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          Text(
+                            widget.body,
+                            style: AppText.manrope(
+                              15,
+                              color: AppColors.muted,
+                              lineHeight: 22,
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          BigButton(
+                            'Continue with Google',
+                            leading: const GoogleMark(),
+                            fill: AppColors.cream,
+                            ink: AppColors.base,
+                            loading: _waiting,
+                            onPressed: _google,
+                          ),
+                          AnimatedSize(
+                            duration: Motion.dur(context, Motion.quick),
+                            child: _waiting
+                                ? Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: Text(
+                                      'Finish with Google in your browser, '
+                                      'then come back here.',
+                                      textAlign: TextAlign.center,
+                                      style: AppText.manrope(
+                                        13,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox(width: double.infinity),
+                          ),
+                          TextAction(
+                            'What Drip does with your data',
+                            onTap: () => context.push('/privacy'),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-                const Spacer(flex: 3),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'SIGN IN · SIGN UP',
-                        style: AppText.mono(
-                          10,
-                          color: AppColors.red,
-                          letterSpacing: 2,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'ONE TAP AND YOU’RE IN.',
-                        style: AppText.display(36, lineHeight: 42),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Drip uses your Google account. No passwords to '
-                        'remember. New here? Signing in creates your account.',
-                        style: AppText.manrope(
-                          15,
-                          color: AppColors.muted,
-                          lineHeight: 23,
-                        ),
-                      ),
-                    ],
+              ),
+            ],
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 4, 0, 0),
+              child: Tap(
+                onTap: widget.onBack,
+                semanticLabel: 'Back',
+                child: const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(
+                    Icons.arrow_back_rounded,
+                    size: 24,
+                    color: AppColors.cream,
                   ),
                 ),
-                const Spacer(flex: 2),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(24, 16, 24, bottom + 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AnimatedSwitcher(
-                        duration: Motion.quick,
-                        child: _waiting
-                            ? const _WaitingNote(key: ValueKey('wait'))
-                            : const SizedBox(key: ValueKey('idle'), height: 0),
-                      ),
-                      AppButton(
-                        label: 'CONTINUE WITH GOOGLE',
-                        loading: _waiting,
-                        onPressed: _google,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -169,18 +217,61 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 }
 
-class _WaitingNote extends StatelessWidget {
-  const _WaitingNote({super.key});
+/// Three photos held like a hand of cards: the closest to what they picked
+/// in front.
+class _Fan extends StatelessWidget {
+  const _Fan({required this.photos});
+  final List<MoodPhoto> photos;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Text(
-        'FINISH SIGNING IN WITH GOOGLE, THEN COME BACK HERE',
-        textAlign: TextAlign.center,
-        style: AppText.mono(10, color: AppColors.muted, letterSpacing: 1),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final h = math.min(box.maxHeight * 0.8, 380.0);
+      if (h < 90) return const SizedBox.shrink();
+      final w = h * 0.7;
+      Widget card(int i) => SizedBox(
+        width: w,
+        height: h,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x80000000),
+                blurRadius: 24,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: DripImage(photos[i].image, logicalWidth: w),
+          ),
+        ),
+      );
+      Widget held(int i, double turn, double dx) => Transform.translate(
+        offset: Offset(dx * w, 0),
+        child: Transform.rotate(
+          angle: turn,
+          alignment: Alignment.bottomCenter,
+          child: card(i),
+        ),
+      );
+      return Center(
+        child: Enter(
+          dy: 30,
+          duration: const Duration(milliseconds: 420),
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              held(2, -0.16, -0.34),
+              held(1, 0.16, 0.34),
+              held(0, 0, 0),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

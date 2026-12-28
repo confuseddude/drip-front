@@ -3,9 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/widgets/top_bar.dart';
-import '../../routing/main_shell.dart';
 
 /// Drip's privacy policy, in plain words: what the app and the service behind
 /// it collect, why, who helps run it, what stays on the phone, and the
@@ -16,100 +14,102 @@ class PrivacyPolicyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShellPage(
-      child: Column(
-        children: [
-          DripTopBar(
-            title: 'PRIVACY POLICY',
-            height: 56,
-            leading: BackGlyph(
-              onTap: () =>
-                  context.canPop() ? context.pop() : context.go('/settings'),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+    return Scaffold(
+      backgroundColor: AppColors.base,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
               children: [
-                Text(
-                  'LAST UPDATED ${PrivacyPolicy.updated}',
-                  style: AppText.mono(
-                    9,
-                    color: AppColors.muted,
-                    letterSpacing: 1.2,
+                DripTopBar(
+                  title: 'PRIVACY',
+                  height: 56,
+                  leading: BackGlyph(
+                    onTap: () =>
+                        context.canPop() ? context.pop() : context.go('/home'),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  PrivacyPolicy.intro,
-                  style: AppText.manrope(14, lineHeight: 21),
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      8,
+                      20,
+                      32 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    children: [
+                      Text(
+                        PrivacyPolicy.intro,
+                        style: AppText.manrope(
+                          17,
+                          weight: FontWeight.w600,
+                          lineHeight: 25,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Last updated ${PrivacyPolicy.updated}',
+                        style: AppText.manrope(13, color: AppColors.muted),
+                      ),
+                      for (final section in PrivacyPolicy.sections)
+                        _Section(section),
+                    ],
+                  ),
                 ),
-                for (final (i, section) in PrivacyPolicy.sections.indexed)
-                  _Section(number: i + 1, section: section),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.number, required this.section});
-  final int number;
+  const _Section(this.section);
   final PolicySection section;
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.palette.accent;
+    TextStyle body([Color color = AppColors.muted]) =>
+        AppText.manrope(15, color: color, lineHeight: 23);
     return Padding(
-      padding: const EdgeInsets.only(top: 26),
+      padding: const EdgeInsets.only(top: 34),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${number.toString().padLeft(2, '0')} · ${section.title.toUpperCase()}',
-            style: AppText.mono(
-              10,
-              color: accent,
-              weight: FontWeight.w500,
-              letterSpacing: 1.4,
+          Semantics(
+            header: true,
+            child: Text(
+              section.title,
+              style: AppText.manrope(
+                20,
+                weight: FontWeight.w800,
+                lineHeight: 26,
+              ),
             ),
           ),
           if (section.body != null) ...[
             const SizedBox(height: 8),
-            Text(
-              section.body!,
-              style: AppText.manrope(
-                13,
-                color: AppColors.muted,
-                lineHeight: 20,
-              ),
-            ),
+            Text(section.body!, style: body()),
           ],
           for (final (label, text) in section.points)
             Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(top: 12),
               child: Text.rich(
                 TextSpan(
                   children: [
                     TextSpan(
-                      text: '$label  ',
+                      text: '$label ',
                       style: AppText.manrope(
-                        13,
+                        15,
                         weight: FontWeight.w700,
-                        lineHeight: 20,
+                        lineHeight: 23,
                       ),
                     ),
-                    TextSpan(
-                      text: text,
-                      style: AppText.manrope(
-                        13,
-                        color: AppColors.muted,
-                        lineHeight: 20,
-                      ),
-                    ),
+                    TextSpan(text: text, style: body()),
                   ],
                 ),
               ),
@@ -130,57 +130,99 @@ class PolicySection {
 
 /// The policy's words, apart from the screen so they're easy to review.
 abstract final class PrivacyPolicy {
-  static const updated = '4 NOVEMBER 2026';
+  static const updated = '28 December 2026';
 
   static const intro =
-      'This explains what Drip collects, why, who helps us run it, what '
-      'stays on your phone and the choices you have. It covers the Drip app '
-      'and the Drip service behind it. We don\'t sell your data and there '
-      'are no ads in Drip.';
+      'What Drip knows about you, what it does with it, who else touches it, '
+      'and how to get rid of it. We don’t sell your data and there are no '
+      'ads in Drip.';
 
   static const sections = [
+    PolicySection(
+      'Photos of you',
+      body:
+          'Two different things in Drip use photos of you, and they work '
+          'differently.',
+      points: [
+        (
+          'Try-on photos are uploaded.',
+          'If you choose to use try-on, the photos you add for it go to '
+              'Drip’s private storage. Google Cloud’s AI (Vertex AI) uses '
+              'them, with your height and sizes if you gave them, to make a '
+              'full-body picture of you, your model, and then to show clothes '
+              'on it.',
+        ),
+        (
+          'Only you see them.',
+          'Your photos, your model and your try-on pictures are visible to '
+              'you and nobody else on Drip. If you share a try-on picture '
+              'yourself, whoever you send it to can see it.',
+        ),
+        (
+          'We keep them until you delete them.',
+          'Settings, My photos and model, Delete removes the photos, the '
+              'model and your permission to use them. Try-on pictures can be '
+              'deleted one by one. Deleting your account removes all of it.',
+        ),
+        (
+          'Try-on is for adults.',
+          'You have to be 18 or older, and the photos have to be of you. We '
+              'ask you to confirm both before anything is uploaded. Without '
+              'your yes, there’s no try-on.',
+        ),
+        (
+          'Selfie Coordinator shots stay on your phone.',
+          'Selfies you take with the Selfie Coordinator are checked and '
+              'kept on your phone, in the app’s own storage. Drip doesn’t '
+              'upload them. You can delete them in Settings, and logging out '
+              'deletes them all.',
+        ),
+      ],
+    ),
     PolicySection(
       'What you give us',
       points: [
         (
           'Your account.',
-          'You sign in with Google. Google shares your email address, your '
-              'name and your profile picture with us, through our sign-in '
-              'provider.',
-        ),
-        (
-          'Your profile.',
-          'Drip shows you by the name on your Google account. In this beta '
-              'nothing you add to Drip is public.',
+          'You sign in with Google. Google gives us your email address, your '
+              'name and your profile picture. You can set a different name, '
+              'username, photo and bio in Drip.',
         ),
         (
           'Your style.',
-          'What you pick when you set up Drip or edit Your style: who you '
-              'dress for, occasions, vibes, colours and colour season, '
-              'brands, budget, fit, and skin tone if you set it, plus your '
-              'answers to the style quiz if you take it (outfit budget, what '
-              'you dress for, how and where you shop, your weather). We use '
-              'them to choose the fits you see.',
+          'What you answer when you set up Drip or change later: whose '
+              'clothes you want to see, styles, colours you like and avoid, '
+              'occasions, brands, what you usually spend, the style quiz, and '
+              'the store apps you use. It picks and orders the fits you see.',
+        ),
+        (
+          'Your sizes.',
+          'Top, waist, shoe, height and shoulder width, if you add them. '
+              'They’re stored to personalise your fits, and used to make your '
+              'model if you turn on try-on.',
+        ),
+        (
+          'Your skin tone.',
+          'Only if you add it, and only to work out which colours suit you. '
+              'It’s stored with your account and nobody else sees it.',
         ),
         (
           'Your wardrobe.',
-          'Photos of clothes you add, outfit photos you choose from your '
-              'gallery to build your wardrobe, the day each of those was '
-              'taken, and pieces you save from the Drip catalogue. Drip only '
-              'ever sees the photos you pick, never the rest of your gallery. '
-              'Wardrobe photos are private to you.',
+          'Photos of clothes you add, outfit photos you pick from your '
+              'gallery and the day each was taken, pieces you save, and what '
+              'you wore or plan to wear on which day. Drip only sees the '
+              'photos you pick, never the rest of your gallery.',
         ),
         (
-          'Your Studio fits.',
-          'The pieces you put together, where you placed them and the name '
-              'you give each fit. They\'re private to you.',
+          'Your Studio fits and wishlist.',
+          'The pieces you put together, the names and notes you give them, '
+              'and the things you want.',
         ),
         (
-          'Bug reports.',
-          'When you report a bug: the kind of problem, what you write, the '
-              'screen you were on, the app version and your phone\'s system '
-              'version, and the fit\'s or wardrobe piece\'s id if you keep it '
-              'attached. Never your photos.',
+          'Problems you report.',
+          'What you write, the screen you were on, the app version, your '
+              'phone’s system version, and the fit or piece it’s about if you '
+              'leave that attached. Never your photos.',
         ),
       ],
     ),
@@ -188,189 +230,171 @@ abstract final class PrivacyPolicy {
       'What we collect as you use Drip',
       points: [
         (
-          'What you like.',
+          'What catches your eye.',
           'The fits you like, save, open or swipe past, and how long you '
-              'look at them. This is how your feed learns your taste.',
+              'look. That’s how your feed learns.',
         ),
         (
           'Usage.',
-          'The names of things you do in Drip (for example, that a page of '
-              'the feed was shown) with a few coarse details, linked to your '
-              'account id. Never your photos or what you type.',
+          'The names of things you do in Drip, such as loading a page of the '
+              'feed, with a few rough details, tied to your account id. Not '
+              'your photos, and not what you type.',
         ),
         (
           'Errors.',
-          'When something fails on our servers we record technical details '
-              'of that request so we can fix it, but not its content or your '
-              'account details.',
+          'When something breaks we record what went wrong and where in our '
+              'code, the screen, the app version and your phone’s system '
+              'version. We strip out emails, usernames, ids and anything you '
+              'typed first, and never include screenshots or photos.',
         ),
         (
-          'Errors from the app.',
-          'When something breaks in the app on your phone, it sends us a '
-              'short error report: what went wrong and where in our code, the '
-              'screen you were on, the app version and your phone\'s system '
-              'version. For a failed request, only which kind of request it '
-              'was and the error code. We take out emails, usernames, ids and '
-              'anything you typed first, and never include screenshots or '
-              'photos. These reports go only to our own database, with your '
-              'bug reports, linked to your account.',
+          'Which store apps you have.',
+          'On Android, Drip checks your phone for a short list of store '
+              'apps we link to (Myntra, AJIO, Amazon, Tata CLiQ and a few '
+              'brands) so it can tick them for you. The check happens on your '
+              'phone and looks for nothing else. Only the ones left ticked '
+              'are saved.',
         ),
         (
-          'Abuse protection.',
-          'Short-lived counters of how often your account calls our servers, '
-              'to stop spam and abuse.',
+          'Counters against abuse.',
+          'How often your account calls our servers, kept for a short while.',
         ),
       ],
-    ),
-    PolicySection(
-      'What stays on your phone',
-      body:
-          'Some things never leave your phone. Logging out removes the '
-          'selfies; uninstalling Drip removes the rest.',
-      points: [
-        (
-          'Selfies.',
-          'Selfies you take in Drip, and the photos for photoshoots, are '
-              'kept in the app\'s own storage on your phone. They\'re never '
-              'uploaded.',
-        ),
-        (
-          'Photo checks.',
-          'Before gallery photos upload, your phone checks them itself '
-              '(is someone in it, is it a group, is it too dark, is it a '
-              'repeat). Photos it sets aside never leave your phone.',
-        ),
-        (
-          'App settings.',
-          'Your theme, your progress through setup, Studio work in progress '
-              'and bug and error reports waiting to be sent.',
-        ),
-      ],
-    ),
-    PolicySection(
-      'How we use it',
-      points: [
-        ('To run Drip.', 'Your account, your wardrobe, your saved fits.'),
-        (
-          'To personalise.',
-          'Your style picks and what you like decide the fits you see.',
-        ),
-        (
-          'To process your wardrobe.',
-          'We cut each clothing photo out of its background on our own '
-              'servers, then an AI model tags it (category, colour, season).',
-        ),
-        (
-          'To build your wardrobe from your photos.',
-          'In outfit photos you share, our own servers find each piece '
-              'you\'re wearing, cut it out and fold repeats together. Faces '
-              'and backgrounds are thrown away. The photos themselves are '
-              'deleted from our servers within 24 hours of your pieces being '
-              'cut out. The day a photo was taken becomes that piece\'s wear '
-              'history.',
-        ),
-        (
-          'To tell you it\'s ready.',
-          'A notification while your wardrobe is being built, and one when '
-              'it\'s done. Turn them off in your phone\'s settings.',
-        ),
-        (
-          'For Taylor.',
-          'Taylor, your stylist, gets the occasion and vibe you choose and '
-              'the public details of the fit it suggests. Never your wardrobe '
-              'or photos.',
-        ),
-        (
-          'To fix and improve Drip.',
-          'Usage, errors from the app and your bug reports.',
-        ),
-      ],
-    ),
-    PolicySection(
-      'Who helps us run Drip',
-      body: 'These services handle data for us, only to do their job for Drip:',
-      points: [
-        ('Supabase.', 'Sign-in, our database and file storage, in Singapore.'),
-        ('Google Cloud.', 'Runs Drip\'s servers, in Singapore.'),
-        (
-          'Upstash and Inngest.',
-          'A short-term cache (your feed\'s order, abuse counters) and the '
-              'queue that runs background work such as processing wardrobe '
-              'photos.',
-        ),
-        (
-          'Google Gemini and Groq.',
-          'The AI models that tag your wardrobe photos (they get the cut-out '
-              'through a link that expires in 10 minutes) and write Taylor\'s '
-              'notes.',
-        ),
-        ('PostHog.', 'Usage analytics, as described above.'),
-        (
-          'Sentry.',
-          'Error reports from our servers only. Errors from the app go to our own database, not to Sentry.',
-        ),
-        ('GitHub.', 'Stores encrypted daily backups for 14 days.'),
-        ('Google.', 'Sign-in with your Google account.'),
-      ],
-    ),
-    PolicySection(
-      'Stores',
-      body:
-          'When you tap BUY or VISIT, the store\'s own page opens and its '
-          'privacy policy applies there. Links may tell the store you came '
-          'from Drip. We don\'t see what you buy.',
     ),
     PolicySection(
       'Who can see what',
       points: [
         (
-          'Public.',
-          'Nothing you add, in this beta. Public profiles, following and '
-              'posting come after the beta, and this policy will say so '
-              'before they do.',
+          'Anyone on Drip.',
+          'Your name, username, photo, bio, score, follower counts and the '
+              'fits you publish. If you like someone’s fit, they can see it '
+              'was you.',
+        ),
+        (
+          'If your account is private.',
+          'Only followers you’ve accepted see your fits. You can switch this '
+              'in Settings.',
+        ),
+        (
+          'Your wishlist: you decide.',
+          '“Everyone” means anyone who can see your profile, “Followers” '
+              'means people who follow you, and “Only me” means nobody else. '
+              'It’s set to Followers until you change it. Your notes and '
+              'sizes on wishlist items are shown with them.',
         ),
         (
           'Only you.',
-          'Your wardrobe, Studio fits, saved and liked fits, and your style '
-              'picks.',
+          'Your photos, your model, your try-ons, your wardrobe, fits you '
+              'haven’t published, your saves, your sizes, your skin tone and '
+              'your style answers.',
         ),
       ],
     ),
     PolicySection(
-      'Where it\'s kept, and for how long',
+      'What we do with your wardrobe photos',
       body:
-          'Your data is stored in Singapore. We keep it while you have a Drip '
-          'account. Deleting your account removes it, with your wardrobe '
-          'photos and other files, straight away. Copies in our encrypted '
-          'backups are gone within 14 days. Usage and error records are kept '
-          'for a limited time by the services above.',
+          'Clothing photos are cut out on our own servers, then an AI model '
+          'names the category, colour and season. For outfit photos from your '
+          'gallery, your phone first sets aside ones that won’t work, and '
+          'those never leave it. From the rest, our servers find each piece, '
+          'cut it out and drop the faces and backgrounds. A cut-out piece, or '
+          'the part of the photo around it, may be redrawn by an image model '
+          'as a clean product picture. The outfit photos themselves are '
+          'deleted from our servers within 24 hours of your pieces being '
+          'ready.',
     ),
     PolicySection(
-      'Your choices',
+      'Who helps us run Drip',
+      body: 'These services handle data for us, to do their job for Drip:',
       points: [
-        ('Change your style.', 'Settings → Your style, at any time.'),
         (
-          'Remove things.',
-          'Delete wardrobe pieces, Studio fits, and saved or liked fits.',
+          'Google Cloud.',
+          'Runs our servers, in Singapore, and makes try-on pictures '
+              '(Vertex AI).',
         ),
-        ('Notifications.', 'Turn them off in Settings.'),
+        ('Supabase.', 'Sign-in, our database and file storage, in Singapore.'),
         (
-          'Delete your account.',
-          'Settings → Delete account. It removes your account and everything '
-              'in it.',
+          'Google Gemini and Groq.',
+          'Name what’s in your wardrobe photos, from the cut-out only, and '
+              'write Taylor’s notes. Taylor gets the occasion and mood you '
+              'choose and the details of the fit, not your wardrobe or photos.',
         ),
         (
-          'Ask us.',
-          'For any question or request about your data, tap Report a bug in '
-              'the feed and choose "Something else".',
+          'Kaggle.',
+          'A Google service where we run the image model that redraws '
+              'wardrobe pieces.',
+        ),
+        (
+          'Upstash and Inngest.',
+          'A short-term cache, and the queue for work done in the background.',
+        ),
+        ('PostHog and Sentry.', 'Usage, and errors on our servers.'),
+        ('GitHub.', 'Encrypted daily backups, kept for 14 days.'),
+      ],
+    ),
+    PolicySection(
+      'When you shop',
+      body:
+          'Buy links open the store’s own app or your browser, and the '
+          'store’s privacy policy applies from there. Many go through '
+          'Cuelinks, which tells the store you came from Drip and pays us a '
+          'commission if you buy. The price you pay doesn’t change. The link '
+          'carries the piece and the fit it came from, not who you are. '
+          'Cuelinks tells us that a sale happened, not who bought.',
+    ),
+    PolicySection(
+      'What stays on your phone',
+      points: [
+        ('Selfie Coordinator shots.', 'As above. They aren’t uploaded.'),
+        (
+          'Photos you haven’t sent yet.',
+          'A try-on photo you pick stays on your phone until you agree and '
+              'tap “Use these photos”.',
+        ),
+        (
+          'Bits and pieces.',
+          'Your theme, setup progress, unfinished Studio work, recent '
+              'searches and reports waiting to be sent.',
         ),
       ],
     ),
     PolicySection(
-      'Changes',
+      'How long we keep it',
       body:
-          'When this policy changes, we update this page and the date at the '
-          'top. If a change matters, we\'ll tell you in the app first.',
+          'As long as you have a Drip account, unless you delete it sooner. '
+          'Deleting your account removes your data and files from our '
+          'database and storage straight away, and from our encrypted backups '
+          'within 14 days. Usage and error records are kept for a limited '
+          'time by the services above.',
+    ),
+    PolicySection(
+      'What you can do',
+      points: [
+        ('Change your answers.', 'Settings, Your style. Any time.'),
+        (
+          'Delete your photos and model.',
+          'Settings, My photos and model.',
+        ),
+        (
+          'Delete wardrobe pieces, fits, saves and wishlist items.',
+          'From the thing itself.',
+        ),
+        ('Turn off notifications.', 'In your phone’s settings.'),
+        (
+          'Delete everything.',
+          'Settings, Delete my account. It can’t be undone.',
+        ),
+        (
+          'Ask us something.',
+          'Settings, Report a problem, and pick “Something else”.',
+        ),
+      ],
+    ),
+    PolicySection(
+      'If this changes',
+      body:
+          'We’ll update this page and its date. If it’s a change that '
+          'matters, we’ll tell you in the app first.',
     ),
   ];
 }

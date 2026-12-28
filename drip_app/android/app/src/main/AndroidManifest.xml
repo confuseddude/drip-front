@@ -232,5 +232,19 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
         </intent>
+        <!-- Store apps Drip links to, so a piece can open where the user shops
+             (lib/core/platform/shop_link.dart). Named one by one on purpose:
+             never QUERY_ALL_PACKAGES. -->
+        <package android:name="com.myntra.android"/>
+        <package android:name="com.ril.ajio"/>
+        <package android:name="in.amazon.mShop.android.shopping"/>
+        <package android:name="com.tul.tatacliq"/>
+        <package android:name="co.shopney.snitch"/>
+        <package android:name="com.urbanmonkey"/>
+        <package android:name="com.powerlook.in.android"/>
+        <package android:name="com.nobero.app"/>
+        <package android:name="rarerabbit.android.app"/>
+        <package android:name="com.thebearhouse"/>
+        <package android:name="com.xyxx.crew"/>
     </queries>
 </manifest>

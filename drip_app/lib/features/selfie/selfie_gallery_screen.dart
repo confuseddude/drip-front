@@ -17,8 +17,8 @@ import '../../data/providers.dart';
 import '../onboarding/local_selfie.dart';
 
 /// My selfies: every selfie kept on this phone, newest first. Tapping one
-/// opens it full size, to use it (for Gen) or delete it. Nothing here ever
-/// leaves the device.
+/// opens it full size, to use it or delete it. Nothing here is uploaded; the
+/// photos given for try-ons are a separate thing (`/me/model`).
 class SelfieGalleryScreen extends ConsumerWidget {
   const SelfieGalleryScreen({super.key});
 
@@ -33,11 +33,12 @@ class SelfieGalleryScreen extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            const DripTopBar(title: 'MY SELFIES', leading: BackGlyph()),
+            const DripTopBar(title: 'SELFIES ON THIS PHONE', leading: BackGlyph()),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
               child: Text(
-                'Only on this phone. Never uploaded.',
+                'Shots from the Selfie Coordinator. They stay on this phone and '
+                'aren’t used for try-ons.',
                 style: AppText.manrope(13, color: AppColors.muted),
               ),
             ),

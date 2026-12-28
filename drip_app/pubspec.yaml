@@ -49,6 +49,8 @@ flutter:
     - assets/brands/
     # Occasion photos (Unsplash, free licence; credits in occasions.dart).
     - assets/occasions/
+    # Onboarding photos (Pexels/Unsplash; credits in assets/onboarding/CREDITS.md).
+    - assets/onboarding/
 
   fonts:
     - family: DM Mono

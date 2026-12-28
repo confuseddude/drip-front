@@ -8,16 +8,17 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../data/providers.dart';
 
-/// The user's selfie in use: **local media, not profile data**.
+/// The user's Selfie Coordinator shot in use: **local media, not profile
+/// data**. Not to be confused with the photos given for try-ons, which *are*
+/// uploaded, with consent (`model_photos.dart`, `TryOnRepository.addPhoto`).
 ///
 /// Every selfie lives as a file on this device, in the app's own folder
-/// (which the OS doesn't clear like the camera's cache), and is never
-/// uploaded: not to the account, not to Gen. Each one saved stays in
+/// (which the OS doesn't clear like the camera's cache), and nothing here
+/// uploads it. Each one saved stays in
 /// [SelfieGallery]; the one in use (its path kept in `LocalStore`, the bytes
 /// in memory while shown) is the newest unless the user picks another. The
-/// Selfie Coordinator (`/selfie`) and the Studio shot write here. Since
-/// 2026-10-05 the backend no longer accepts selfies at all; Gen will be
-/// reworked to use them on the device. Logging out deletes them all.
+/// Selfie Coordinator (`/selfie`) and the Studio shot write here. Logging out
+/// deletes them all.
 class LocalSelfie extends AsyncNotifier<Uint8List?> {
   @override
   Future<Uint8List?> build() async {
