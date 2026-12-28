@@ -53,8 +53,7 @@ class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
   Future<void> _shoot(PhotoLook look, MetaOption scene) async {
     Haptics.commit();
     setState(() => _busy = true);
-    int count() =>
-        ref.read(tryOnQueueProvider).value?.jobs.length ?? 0;
+    int count() => ref.read(tryOnQueueProvider).value?.jobs.length ?? 0;
     final before = count();
     await startTryOn(context, ref, look.inScene(scene.id));
     if (!mounted) return;
@@ -84,8 +83,7 @@ class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
     final scenes = meta.value?.scenes ?? const <MetaOption>[];
     final look = looks.byId(_lookId) ?? looks.all.firstOrNull;
     final scene =
-        scenes.where((s) => s.id == _sceneId).firstOrNull ??
-        scenes.firstOrNull;
+        scenes.where((s) => s.id == _sceneId).firstOrNull ?? scenes.firstOrNull;
     final left = queue.value?.allowance;
 
     return Scaffold(
@@ -115,10 +113,7 @@ class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
                     child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: side),
                       child: ShimmerScope(
-                        child: Skeleton(
-                          height: _stageHeight(box),
-                          radius: 26,
-                        ),
+                        child: Skeleton(height: _stageHeight(box), radius: 26),
                       ),
                     ),
                   )
@@ -174,7 +169,9 @@ class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
                         ),
                         const SizedBox(height: 16),
                         PillButton(
-                          look == null ? 'Pick what to wear' : 'Take the picture',
+                          look == null
+                              ? 'Pick what to wear'
+                              : 'Take the picture',
                           kind: PillKind.accent,
                           expand: true,
                           height: 54,

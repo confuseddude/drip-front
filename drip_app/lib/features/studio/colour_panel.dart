@@ -378,7 +378,10 @@ class _Bolt extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final (i, c) in colours.indexed)
-              Expanded(flex: i == 0 ? 3 : 2, child: ColoredBox(color: c)),
+              Expanded(
+                flex: i == 0 ? 3 : 2,
+                child: ColoredBox(color: c),
+              ),
           ],
         ),
       ),
@@ -421,7 +424,10 @@ class _Suggestion extends StatelessWidget {
             const SizedBox(height: 7),
             Row(
               children: [
-                if (c != null) ...[Swatch(c, size: 13), const SizedBox(width: 6)],
+                if (c != null) ...[
+                  Swatch(c, size: 13),
+                  const SizedBox(width: 6),
+                ],
                 Expanded(
                   child: Text(
                     piece.name,

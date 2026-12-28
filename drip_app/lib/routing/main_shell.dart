@@ -23,7 +23,7 @@ NavTab? navTabFor(String path) {
   }
   if (starts('/scroll')) return NavTab.scroll;
   if (starts('/studio')) return NavTab.studio;
-  if (starts('/wardrobe') || starts('/saved') || starts('/outfit')) {
+  if (starts('/wardrobe') || starts('/outfit')) {
     return NavTab.wardrobe;
   }
   if (starts('/me') ||

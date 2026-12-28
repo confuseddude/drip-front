@@ -159,8 +159,7 @@ class ApiStudioRepository implements StudioRepository {
   );
 
   @override
-  Future<void> unpublish(String id) =>
-      _api.delete('/studio/fits/$id/publish');
+  Future<void> unpublish(String id) => _api.delete('/studio/fits/$id/publish');
 
   @override
   Future<GenJob> startGen({

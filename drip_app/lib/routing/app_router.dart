@@ -8,6 +8,7 @@ import '../features/auth/sign_in_screen.dart';
 import '../core/motion.dart';
 import '../features/home/home_screen.dart';
 import '../features/home/ootd_viewer_screen.dart';
+import '../data/models/worn.dart';
 import '../data/providers.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/onboarding/ready_screen.dart';
@@ -36,9 +37,10 @@ import '../features/studio/studio_home_screen.dart';
 import '../features/stylist/taylor_result_screen.dart';
 import '../features/stylist/taylor_screen.dart';
 import '../features/wardrobe/add_to_wardrobe_screen.dart';
+import '../features/wardrobe/calendar_screen.dart';
 import '../features/wardrobe/import/wardrobe_import_screen.dart';
 import '../features/wardrobe/item_detail_screen.dart';
-import '../features/wardrobe/saved_outfits_screen.dart';
+import '../features/wardrobe/log_fit_screen.dart';
 import '../features/wardrobe/wardrobe_screen.dart';
 import 'main_shell.dart';
 
@@ -245,12 +247,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         '/photoshoot/edit/:id',
         (s) => PhotoEditScreen(jobId: s.pathParameters['id']!),
       ),
-      GoRoute(
-        path: '/photoshoot/result',
-        redirect: (_, _) => '/photoshoot',
-      ),
+      GoRoute(path: '/photoshoot/result', redirect: (_, _) => '/photoshoot'),
       // Older links: making a fit is the Studio, finding one is the Scroll.
       GoRoute(path: '/create', redirect: (_, _) => '/studio/builder'),
+      GoRoute(path: '/saved', redirect: (_, _) => '/wardrobe?show=saved'),
       GoRoute(path: '/discover', redirect: (_, _) => '/scroll'),
 
       // Screens hosted inside the bottom-navigation shell.
@@ -290,14 +290,27 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/wardrobe',
-            pageBuilder: (context, state) =>
-                tabPage(state, const WardrobeScreen()),
+            pageBuilder: (context, state) => tabPage(
+              state,
+              WardrobeScreen(
+                key: ValueKey(state.uri.queryParameters['show']),
+                show: state.uri.queryParameters['show'],
+              ),
+            ),
+          ),
+          _page('/wardrobe/calendar', (_) => const CalendarScreen()),
+          _page(
+            '/wardrobe/calendar/:day',
+            (s) => LogFitScreen(
+              day: dayOf(
+                DateTime.tryParse(s.pathParameters['day']!) ?? DateTime.now(),
+              ),
+            ),
           ),
           _page(
             '/wardrobe/item/:id',
             (s) => ItemDetailScreen(itemId: s.pathParameters['id']!),
           ),
-          _page('/saved', (_) => const SavedOutfitsScreen()),
           GoRoute(
             path: '/me',
             pageBuilder: (context, state) =>

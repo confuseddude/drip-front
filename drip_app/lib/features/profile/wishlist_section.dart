@@ -62,7 +62,8 @@ class MyWishlist extends ConsumerWidget {
         sliver: SliverToBoxAdapter(
           child: Blank(
             title: 'Nobody can guess your size',
-            body: "Put the things you want here, with your size, and people "
+            body:
+                "Put the things you want here, with your size, and people "
                 'close to you know exactly what to get you. Add pieces from '
                 'the Scroll and the Studio, or anything with a link.',
             action: 'Add something',
@@ -521,10 +522,7 @@ class _WishSheetState extends ConsumerState<_WishSheet> {
     final size = _size.text.trim(), note = _note.text.trim();
     final item = widget.item;
     if (item != null) {
-      await _run(
-        () => repo.update(item.id, size: size, note: note),
-        'Changed',
-      );
+      await _run(() => repo.update(item.id, size: size, note: note), 'Changed');
       return;
     }
     final title = _title.text.trim();
@@ -574,9 +572,7 @@ class _WishSheetState extends ConsumerState<_WishSheet> {
     final item = widget.item;
     return SheetBody(
       title: item == null ? 'What do you want?' : item.title,
-      lead: item == null
-          ? 'Anything counts, from any shop.'
-          : null,
+      lead: item == null ? 'Anything counts, from any shop.' : null,
       children: [
         if (item == null) ...[
           _field(_title, 'What it is', error: _titleError, focus: true),
@@ -588,11 +584,7 @@ class _WishSheetState extends ConsumerState<_WishSheet> {
           ),
         ],
         _field(_size, 'Your size (optional)'),
-        _field(
-          _note,
-          'A note, like the colour you want (optional)',
-          lines: 2,
-        ),
+        _field(_note, 'A note, like the colour you want (optional)', lines: 2),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -631,8 +623,7 @@ class _WishSheetState extends ConsumerState<_WishSheet> {
             onTap: _busy
                 ? null
                 : () => _run(
-                    () =>
-                        ref.read(wishlistRepositoryProvider).remove(item.id),
+                    () => ref.read(wishlistRepositoryProvider).remove(item.id),
                     'Off your wishlist',
                   ),
           ),

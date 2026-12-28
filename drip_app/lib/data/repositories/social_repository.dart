@@ -118,8 +118,7 @@ class ApiSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<void> unfollow(String handle) =>
-      _api.delete('${_at(handle)}/follow');
+  Future<void> unfollow(String handle) => _api.delete('${_at(handle)}/follow');
 
   @override
   Future<void> removeFollower(String handle) =>

@@ -210,7 +210,8 @@ class _MyFits extends ConsumerWidget {
         sliver: SliverToBoxAdapter(
           child: Blank(
             title: 'Your fits go here',
-            body: 'Build one in the Studio and put it on your profile. This '
+            body:
+                'Build one in the Studio and put it on your profile. This '
                 'is what people see when they look you up.',
             action: 'Build a fit',
             onAction: () => context.push('/studio/builder'),
@@ -256,7 +257,8 @@ class _MyPictures extends ConsumerWidget {
         sliver: SliverToBoxAdapter(
           child: Blank(
             title: 'No pictures of you yet',
-            body: 'Try a fit on, or take one to the photo studio. Only you '
+            body:
+                'Try a fit on, or take one to the photo studio. Only you '
                 'can see what lands here.',
             action: 'Open the photo studio',
             onAction: () => context.push('/photoshoot'),
@@ -313,17 +315,11 @@ class GridWaiting extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: AspectRatio(
-              aspectRatio: 0.68,
-              child: Skeleton(radius: 18),
-            ),
+            child: AspectRatio(aspectRatio: 0.68, child: Skeleton(radius: 18)),
           ),
           SizedBox(width: 14),
           Expanded(
-            child: AspectRatio(
-              aspectRatio: 0.68,
-              child: Skeleton(radius: 18),
-            ),
+            child: AspectRatio(aspectRatio: 0.68, child: Skeleton(radius: 18)),
           ),
         ],
       ),

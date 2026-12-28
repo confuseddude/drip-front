@@ -35,7 +35,10 @@ class StudioHomeScreen extends ConsumerWidget {
       final items = await ref.read(wardrobeProvider.future);
       if (!context.mounted) return;
       if (items.isEmpty) {
-        showDripToast(context, 'Your wardrobe is empty. Add a few pieces first');
+        showDripToast(
+          context,
+          'Your wardrobe is empty. Add a few pieces first',
+        );
         context.go('/wardrobe');
         return;
       }
@@ -374,7 +377,10 @@ class _PhotoStudioDoor extends StatelessWidget {
                   children: [
                     Text(
                       'Photo studio',
-                      style: AppText.display(21, color: const Color(0xFFF1ECE0)),
+                      style: AppText.display(
+                        21,
+                        color: const Color(0xFFF1ECE0),
+                      ),
                     ),
                     const SizedBox(height: 6),
                     ConstrainedBox(

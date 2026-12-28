@@ -81,7 +81,8 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     SliverToBoxAdapter(
                       child: Blank(
                         title: 'All quiet',
-                        body: 'Likes, new followers and fits from people you '
+                        body:
+                            'Likes, new followers and fits from people you '
                             'follow turn up here.',
                         action: 'Build a fit',
                         onAction: () => context.push('/studio/builder'),

@@ -146,10 +146,8 @@ class ApiWardrobeRepository implements WardrobeRepository {
   }
 
   @override
-  Future<void> confirmWorn(String id) => _api.patch('/wardrobe/worn/$id', {
-    'planned': false,
-    'isPlanned': false,
-  });
+  Future<void> confirmWorn(String id) =>
+      _api.patch('/wardrobe/worn/$id', {'planned': false, 'isPlanned': false});
 
   @override
   Future<void> removeWorn(String id) => _api.delete('/wardrobe/worn/$id');

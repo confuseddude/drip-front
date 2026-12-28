@@ -14,6 +14,7 @@ import '../studio/reference_picture.dart';
 import '../studio/studio_controller.dart';
 import '../stylist/stylist_controller.dart';
 import '../tryon/tryon_queue.dart';
+import '../wardrobe/calendar_controller.dart';
 import '../wardrobe/import/import_controller.dart';
 import '../wardrobe/wardrobe_controller.dart';
 import 'session_controller.dart';
@@ -60,5 +61,6 @@ void resetAppState(WidgetRef ref) {
     ..invalidate(tryOnQueueProvider)
     ..invalidate(userModelProvider)
     ..invalidate(wishlistProvider)
+    ..invalidate(wearMonthProvider)
     ..invalidate(connectedAccountsProvider);
 }

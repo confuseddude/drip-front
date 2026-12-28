@@ -65,7 +65,9 @@ Color? mainColour(ByteData rgba, int w, int h) {
           g = rgba.getUint8(i + 1),
           b = rgba.getUint8(i + 2);
       if (corner != null &&
-          (r - corner.$1).abs() + (g - corner.$2).abs() + (b - corner.$3).abs() <
+          (r - corner.$1).abs() +
+                  (g - corner.$2).abs() +
+                  (b - corner.$3).abs() <
               42) {
         continue;
       }

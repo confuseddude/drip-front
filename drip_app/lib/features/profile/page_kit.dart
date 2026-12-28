@@ -345,7 +345,10 @@ class ChoicePill extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (dot != null) ...[Swatch(dot!, size: 14), const SizedBox(width: 7)],
+                  if (dot != null) ...[
+                    Swatch(dot!, size: 14),
+                    const SizedBox(width: 7),
+                  ],
                   Text(
                     label,
                     maxLines: 1,

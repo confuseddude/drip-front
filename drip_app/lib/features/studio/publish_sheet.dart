@@ -107,7 +107,8 @@ class _PublishSheetState extends ConsumerState<_PublishSheet> {
     final meta = ref.watch(metaProvider);
     return SheetBody(
       title: 'Put it on your profile',
-      lead: 'Anyone on Drip can see it, save it and shop it. You can take it '
+      lead:
+          'Anyone on Drip can see it, save it and shop it. You can take it '
           'down whenever you like.',
       children: [
         Text(
@@ -212,7 +213,8 @@ class _PictureSheetState extends ConsumerState<_PictureSheet> {
     final store = ref.read(localStoreProvider);
     return SheetBody(
       title: 'Send ${fit.name}',
-      lead: 'It goes as a picture. Put the fit on your profile and it goes as '
+      lead:
+          'It goes as a picture. Put the fit on your profile and it goes as '
           'a link people can open and shop.',
       children: [
         Center(

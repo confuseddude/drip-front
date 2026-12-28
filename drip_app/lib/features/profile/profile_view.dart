@@ -152,8 +152,7 @@ class ProfileHeader extends StatelessWidget {
           Palette(colours: user.palette, onTap: onPalette),
         ],
         const SizedBox(height: 20),
-        if (sees && (user.styleScore > 0 || user.isMe))
-          _Score(user: user),
+        if (sees && (user.styleScore > 0 || user.isMe)) _Score(user: user),
         const SizedBox(height: 4),
         Row(
           children: [
@@ -236,9 +235,8 @@ class Palette extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = {
-      for (final c in colours.take(6)) NamedColour.of(c).name,
-    }.join(', ');
+    final names = {for (final c in colours.take(6)) NamedColour.of(c).name}
+        .join(', ');
     return Tap(
       onTap: onTap,
       scale: 0.99,
@@ -260,7 +258,10 @@ class Palette extends StatelessWidget {
           children: [
             for (final (i, c) in colours.take(6).indexed)
               // The first is the one they wear most.
-              Expanded(flex: math.max(2, 6 - i * 2), child: ColoredBox(color: c)),
+              Expanded(
+                flex: math.max(2, 6 - i * 2),
+                child: ColoredBox(color: c),
+              ),
           ],
         ),
       ),
@@ -409,5 +410,4 @@ class _Count extends StatelessWidget {
 }
 
 /// Side margin that keeps a profile readable on a tablet.
-double profileSide(double width) =>
-    width > 760 ? (width - 720) / 2 : kGutter;
+double profileSide(double width) => width > 760 ? (width - 720) / 2 : kGutter;

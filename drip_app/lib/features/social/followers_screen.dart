@@ -35,13 +35,15 @@ class FollowersScreen extends ConsumerWidget {
               style: AppText.manrope(17, weight: FontWeight.w800),
             ),
           ),
-          for (final u in waiting.users) PersonRow(u, action: RequestButtons(u)),
+          for (final u in waiting.users)
+            PersonRow(u, action: RequestButtons(u)),
           const SizedBox(height: 22),
         ],
       ],
       empty: const Blank(
         title: 'No followers yet',
-        body: 'Put a fit on your profile and send it to a friend. That '
+        body:
+            'Put a fit on your profile and send it to a friend. That '
             'usually starts it.',
       ),
       action: (user) => IconAction(
@@ -84,7 +86,8 @@ class FollowingScreen extends StatelessWidget {
     list: PeopleList.following,
     empty: Blank(
       title: 'Following nobody yet',
-      body: "Tap the name on a fit you like in the Scroll. If their taste is "
+      body:
+          "Tap the name on a fit you like in the Scroll. If their taste is "
           'yours, follow them and hear when the next one lands.',
       action: 'Open the Scroll',
       onAction: () => context.go('/scroll'),
@@ -134,8 +137,7 @@ class _PeoplePage extends ConsumerWidget {
                     child: load.hasError
                         ? Trouble(
                             'Check your connection and give it another go.',
-                            onRetry: () =>
-                                ref.invalidate(peopleProvider(list)),
+                            onRetry: () => ref.invalidate(peopleProvider(list)),
                           )
                         : const PeopleWaiting(),
                   )

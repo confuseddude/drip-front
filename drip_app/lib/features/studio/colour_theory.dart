@@ -31,7 +31,9 @@ class NamedColour {
     if (l > 0.93) return n('white');
     if (chroma < 0.075) {
       // Barely any colour: warm greys near white read as cream.
-      if (l > 0.8) return n(h > 20 && h < 75 && chroma > 0.02 ? 'cream' : 'off-white');
+      if (l > 0.8) {
+        return n(h > 20 && h < 75 && chroma > 0.02 ? 'cream' : 'off-white');
+      }
       if (l < 0.28) return n('charcoal');
       return n('grey');
     }
@@ -50,9 +52,25 @@ class NamedColour {
       if (l < 0.33) return hued('maroon');
       return hued(l > 0.7 ? 'pink' : 'red');
     }
-    if (h < 42) return hued(l > 0.7 ? 'peach' : l < 0.42 ? 'rust' : 'orange');
+    if (h < 42) {
+      return hued(
+        l > 0.7
+            ? 'peach'
+            : l < 0.42
+            ? 'rust'
+            : 'orange',
+      );
+    }
     if (h < 68) return hued(l < 0.5 ? 'mustard' : 'yellow');
-    if (h < 165) return hued(l > 0.7 ? 'mint' : l < 0.3 ? 'forest green' : 'green');
+    if (h < 165) {
+      return hued(
+        l > 0.7
+            ? 'mint'
+            : l < 0.3
+            ? 'forest green'
+            : 'green',
+      );
+    }
     if (h < 196) return hued('teal');
     if (h < 255) return hued(l > 0.7 ? 'sky blue' : 'blue');
     if (h < 292) return hued(l > 0.7 ? 'lilac' : 'purple');
@@ -270,9 +288,8 @@ double joins(Color c, List<Color> worn) =>
     worn.isEmpty ? 0.7 : readColours([...worn, c]).score;
 
 (double, double, double) _lab(Color c) {
-  double lin(double v) => v <= 0.04045
-      ? v / 12.92
-      : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  double lin(double v) =>
+      v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
   final r = lin(c.r), g = lin(c.g), b = lin(c.b);
   double f(double t) =>
       t > 0.008856 ? math.pow(t, 1 / 3).toDouble() : 7.787 * t + 16 / 116;
@@ -296,7 +313,11 @@ bool suits(Color c, List<Color> mine) =>
     mine.any((m) => colourDistance(c, m) < 26);
 
 /// How well [c] suits both the fit and the wearer, 0–1, for ordering pieces.
-double fitness(Color c, {required List<Color> worn, List<Color> mine = const []}) {
+double fitness(
+  Color c, {
+  required List<Color> worn,
+  List<Color> mine = const [],
+}) {
   final j = joins(c, worn);
   if (mine.isEmpty) return j;
   final near = mine.map((m) => colourDistance(c, m)).reduce(math.min);

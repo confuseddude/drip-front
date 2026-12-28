@@ -235,8 +235,7 @@ class _EditorState extends ConsumerState<_Editor> {
               ChoicePill(
                 '${s.label}  ${s.ratio}',
                 selected: s == _edits.shape,
-                onTap: () =>
-                    setState(() => _edits = _edits.copyWith(shape: s)),
+                onTap: () => setState(() => _edits = _edits.copyWith(shape: s)),
               ),
           ],
         ),
@@ -382,9 +381,8 @@ class _FrameState extends State<_Frame> {
           final crop = e.copyWith(zoom: zoom).crop(w, h);
           // A finger's width on the glass is that much of the picture.
           final per = crop.width / box.maxWidth;
-          double moved(double now, double by, double spare) => spare < 0.5
-              ? 0
-              : (now - by * per / (spare / 2)).clamp(-1.0, 1.0);
+          double moved(double now, double by, double spare) =>
+              spare < 0.5 ? 0 : (now - by * per / (spare / 2)).clamp(-1.0, 1.0);
           widget.onEdit(
             e.copyWith(
               zoom: zoom,

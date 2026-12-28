@@ -236,19 +236,34 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
           children: [
             if (on) ...[
               if (live)
-                row('unpublish', Icons.visibility_off_outlined,
-                    'Take it off your profile')
+                row(
+                  'unpublish',
+                  Icons.visibility_off_outlined,
+                  'Take it off your profile',
+                )
               else
-                row('publish', Icons.publish_outlined,
-                    'Put it on your profile', 'So people can see and save it'),
+                row(
+                  'publish',
+                  Icons.publish_outlined,
+                  'Put it on your profile',
+                  'So people can see and save it',
+                ),
               row('share', Icons.ios_share_rounded, 'Send it to someone'),
               row('rename', Icons.edit_outlined, 'Rename'),
             ],
-            row('surprise', Icons.shuffle_rounded, 'Surprise me',
-                'A random fit to riff on'),
+            row(
+              'surprise',
+              Icons.shuffle_rounded,
+              'Surprise me',
+              'A random fit to riff on',
+            ),
             if (studio.placed.isNotEmpty)
-              row('tidy', Icons.grid_view_rounded, 'Tidy up',
-                  'Every piece back in its place'),
+              row(
+                'tidy',
+                Icons.grid_view_rounded,
+                'Tidy up',
+                'Every piece back in its place',
+              ),
             if (on) row('clear', Icons.restart_alt_rounded, 'Start over'),
           ],
         );

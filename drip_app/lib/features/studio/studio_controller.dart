@@ -266,9 +266,7 @@ class StudioController extends Notifier<StudioState> {
         category: _start,
         worn: worn,
         placed: placed,
-        stack: [
-          for (final k in (json['stack'] as List?) ?? const []) '$k',
-        ],
+        stack: [for (final k in (json['stack'] as List?) ?? const []) '$k'],
         saved: saved is Map
             ? UserFit(
                 id: '${saved['id']}',

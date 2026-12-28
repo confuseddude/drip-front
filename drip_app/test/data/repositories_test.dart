@@ -6,18 +6,11 @@ import 'package:drip/data/models/user.dart';
 import 'package:drip/data/models/account.dart';
 import 'package:drip/data/models/outfit.dart';
 import 'package:drip/data/models/wardrobe.dart';
-import 'package:drip/data/repositories/local_store.dart';
 import 'package:drip/data/repositories/outfit_repository.dart';
 import 'package:drip/data/repositories/social_repository.dart';
 import 'package:drip/data/repositories/stylist_repository.dart';
 import 'package:drip/data/repositories/wardrobe_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
-Future<LocalStore> _store() async {
-  SharedPreferences.setMockInitialValues({});
-  return LocalStore(await SharedPreferences.getInstance());
-}
 
 void main() {
   group('OutfitRepository', () {

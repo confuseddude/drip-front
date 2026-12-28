@@ -108,12 +108,16 @@ List<Override> testOverrides(
   outfitRepositoryProvider.overrideWith(
     (_) => outfits ?? MockOutfitRepository(),
   ),
-  wardrobeRepositoryProvider.overrideWith((_) => wardrobe ?? MockWardrobeRepository()),
+  wardrobeRepositoryProvider.overrideWith(
+    (_) => wardrobe ?? MockWardrobeRepository(),
+  ),
   wardrobeImportRepositoryProvider.overrideWith(
     (_) => MockWardrobeImportRepository(),
   ),
   notificationsProvider.overrideWithValue(const NoNotifications()),
-  studioRepositoryProvider.overrideWith((_) => studio ?? MockStudioRepository()),
+  studioRepositoryProvider.overrideWith(
+    (_) => studio ?? MockStudioRepository(),
+  ),
   tryOnRepositoryProvider.overrideWith((_) => tryOns ?? MockTryOnRepository()),
   wishlistRepositoryProvider.overrideWith(
     (_) => wishlist ?? MockWishlistRepository(),

@@ -121,7 +121,8 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         final sure = await showDripConfirm(
           context,
           title: 'Block ${user.at}?',
-          message: "You'll stop following each other, and neither of you will "
+          message:
+              "You'll stop following each other, and neither of you will "
               "see the other's profile or fits. They aren't told.",
           confirmLabel: 'Block',
           destructive: true,
@@ -156,9 +157,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
   Widget build(BuildContext context) {
     final load = ref.watch(userProvider(widget.handle));
     final user = load.value;
-    final mine = ref.watch(
-      accountProvider.select((a) => a.value?.username),
-    );
+    final mine = ref.watch(accountProvider.select((a) => a.value?.username));
     if ((user?.isMe ?? false) || mine == widget.handle.toLowerCase()) {
       // It's the user: their own page does more.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -312,8 +311,7 @@ class _TheirFits extends ConsumerWidget {
         child: load.hasError
             ? Trouble(
                 'Check your connection and give it another go.',
-                onRetry: () =>
-                    ref.invalidate(profileFitsProvider(user.handle)),
+                onRetry: () => ref.invalidate(profileFitsProvider(user.handle)),
               )
             : GridWaiting(side: side),
       );
@@ -322,10 +320,7 @@ class _TheirFits extends ConsumerWidget {
       return SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: side - kGutter),
         sliver: SliverToBoxAdapter(
-          child: Blank(
-            title: 'No fits up yet',
-            body: status(user),
-          ),
+          child: Blank(title: 'No fits up yet', body: status(user)),
         ),
       );
     }

@@ -32,7 +32,8 @@ class PhotoGrid extends StatelessWidget {
         childAspectRatio: 3 / 4,
       ),
       itemCount: jobs.length,
-      itemBuilder: (context, i) => PhotoTile(jobs[i], key: ValueKey(jobs[i].id)),
+      itemBuilder: (context, i) =>
+          PhotoTile(jobs[i], key: ValueKey(jobs[i].id)),
     );
   }
 }
@@ -45,7 +46,8 @@ class PhotoTile extends ConsumerWidget {
     final sure = await showDripConfirm(
       context,
       title: 'Delete this picture?',
-      message: "It goes for good. Save it to your phone first if you'd like "
+      message:
+          "It goes for good. Save it to your phone first if you'd like "
           'to keep it.',
       confirmLabel: 'Delete',
       destructive: true,

@@ -3,11 +3,7 @@ import '../mock/mock_content.dart';
 import '../models/notification.dart';
 
 class ActivityPage {
-  const ActivityPage({
-    this.items = const [],
-    this.unread = 0,
-    this.nextCursor,
-  });
+  const ActivityPage({this.items = const [], this.unread = 0, this.nextCursor});
   final List<ActivityItem> items;
   final int unread;
   final String? nextCursor;
@@ -27,10 +23,7 @@ class ApiActivityRepository implements ActivityRepository {
 
   @override
   Future<ActivityPage> page({String? cursor}) async {
-    final json = await _api.get(
-      '/activity',
-      query: {'cursor': ?cursor},
-    ) as Map;
+    final json = await _api.get('/activity', query: {'cursor': ?cursor}) as Map;
     return ActivityPage(
       items: [
         for (final i in (json['items'] as List?) ?? const [])
