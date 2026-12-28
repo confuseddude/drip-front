@@ -25,7 +25,7 @@ class TodayPick extends ConsumerWidget {
   /// The picture: as tall as leaves the name and the button in view above
   /// the navigation.
   static double pictureHeight(MediaQueryData mq) =>
-      (mq.size.height - mq.viewPadding.top - 400).clamp(230.0, 560.0);
+      (mq.size.height - mq.viewPadding.top - 462).clamp(230.0, 560.0);
 
   /// How wide the fit is drawn: what it's decoded, and precached, for.
   static double pictureWidth(MediaQueryData mq) =>
@@ -73,6 +73,7 @@ class TodayPick extends ConsumerWidget {
                           color: ink,
                         ),
                       ),
+                      const SizedBox(height: 8),
                       SizedBox(
                         height: pictureHeight(mq),
                         width: double.infinity,

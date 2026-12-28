@@ -13,9 +13,12 @@ import '../../core/widgets/tap.dart';
 import '../../core/widgets/top_bar.dart';
 import '../../data/api/api_client.dart';
 import '../../data/models/tryon.dart';
+import '../../data/providers.dart';
 import '../share/share_link.dart';
 import 'keep_picture.dart';
 import 'tryon_queue.dart';
+import 'tryon_refusal.dart';
+import 'tryon_words.dart';
 
 /// One picture of the user in a fit, full screen: pinch in, swipe to the
 /// others, and save, share, restage or delete it.
@@ -47,6 +50,21 @@ class _TryOnViewScreenState extends ConsumerState<TryOnViewScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// The same picture somewhere new: the photo studio, which comes with a
+  /// plan. Said here, before they pick a scene they can't have.
+  void _restage(TryOnJob j) {
+    final plan = ref.read(accountProvider).value?.planId;
+    if (plan == 'free') {
+      showTryOnRefusal(
+        context,
+        ProviderScope.containerOf(context),
+        const ApiException(403, 'Plan required', code: 'plan_required'),
+      );
+      return;
+    }
+    context.push('/photoshoot?gen=${j.id}');
+  }
+
   Future<void> _delete(TryOnJob j) async {
     final yes = await showDripConfirm(
       context,
@@ -70,7 +88,9 @@ class _TryOnViewScreenState extends ConsumerState<TryOnViewScreen> {
           setState(() => _id = next.id);
         }
       } on ApiException catch (e) {
-        if (mounted) showDripToast(context, e.friendly);
+        if (mounted) {
+          showDripToast(context, couldNotRemove(e.code, e.friendly));
+        }
       }
     });
   }
@@ -133,7 +153,7 @@ class _TryOnViewScreenState extends ConsumerState<TryOnViewScreen> {
                               '${fitLink(job.fitId!)}',
                   ),
                 ),
-                onRestage: () => context.push('/photoshoot?gen=${job.id}'),
+                onRestage: () => _restage(job),
                 onDelete: () => _delete(job),
               ),
             ],

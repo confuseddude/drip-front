@@ -13,6 +13,7 @@ import '../../data/models/tryon.dart';
 import '../../routing/app_router.dart';
 import 'start_tryon.dart';
 import 'tryon_queue.dart';
+import 'tryon_words.dart';
 
 /// What the tray is saying.
 @immutable
@@ -101,7 +102,7 @@ final trayLineProvider = Provider<TrayLine?>((ref) {
     }
     return TrayLine(
       title: "Couldn't make ${_named(j.title)}",
-      detail: 'Your try-on is back.',
+      detail: '${whyNot(j.errorCode).$1} Your try-on is back.',
       image: j.outfitImage,
       job: j,
       failed: true,
@@ -121,7 +122,9 @@ final trayLineProvider = Provider<TrayLine?>((ref) {
   final more = waiting.length - 1 + queue.held.length;
   return TrayLine(
     title: 'Putting you in ${_named(next.title)}',
-    detail: more == 0 ? 'Keep scrolling' : '$more more waiting',
+    detail: more == 0
+        ? '$aboutHowLong. Keep scrolling.'
+        : '$aboutHowLong, then $more more.',
     image: next.outfitImage,
     busy: true,
   );
@@ -163,7 +166,10 @@ class TryOnTray extends ConsumerWidget {
               key: ValueKey(line.job?.id ?? 'busy'),
               line: line,
               onTap: () => _open(ref, line),
-              onRetry: line.failed ? () => _retry(context, ref, line) : null,
+              onRetry:
+                  line.failed && whyNot(line.job!.errorCode).$2 != TryOnFix.none
+                  ? () => _retry(context, ref, line)
+                  : null,
             ),
     );
   }
@@ -180,6 +186,10 @@ class TryOnTray extends ConsumerWidget {
 
   void _retry(BuildContext context, WidgetRef ref, TrayLine line) {
     ref.read(tryOnNewsProvider.notifier).dismiss();
+    if (whyNot(line.job!.errorCode).$2 == TryOnFix.newPhoto) {
+      changeTryOnPhoto(context, ref);
+      return;
+    }
     final request = requestFor(line.job!);
     if (request != null) startTryOn(context, ref, request);
   }
@@ -224,7 +234,13 @@ class _Bar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final ready = line.job?.isReady ?? false;
-    final action = ready ? 'See it' : (onRetry != null ? 'Try again' : null);
+    final action = ready
+        ? 'See it'
+        : onRetry == null
+        ? null
+        : whyNot(line.job?.errorCode).$2 == TryOnFix.newPhoto
+        ? 'New photo'
+        : 'Try again';
     final radius = 18 * p.roundness;
     return Semantics(
       liveRegion: ready || line.failed,

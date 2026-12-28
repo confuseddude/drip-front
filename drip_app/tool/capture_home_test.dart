@@ -578,13 +578,13 @@ void main() {
   });
 
   shots('share and shop', (t) async {
-    final a = await _App.boot(t, at: '/scroll');
+    var a = await _App.boot(t, at: '/scroll');
     await a.tap(find.bySemanticsLabel('Share').first);
     await a.shot('share_link');
     await a.tap(find.text('Story card'));
     await a.shot('share_story');
-    await a.go('/home');
-    await a.go('/scroll');
+    await a.end();
+    a = await _App.boot(t, at: '/scroll');
     await a.tap(find.bySemanticsLabel(RegExp('^Shop Hib')).first);
     await a.shot('shop_sheet');
     await a.tap(find.text('Add all to your shop list'));
@@ -654,6 +654,7 @@ void main() {
       ('queue_full', 429),
       ('plan_required', 403),
       ('model_failed', 409),
+      ('gen_unavailable', 503),
     ]) {
       final tryOns = _TryOns(limit: 3)
         ..used = 3

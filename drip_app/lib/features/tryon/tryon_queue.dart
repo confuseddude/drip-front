@@ -278,7 +278,11 @@ class TryOnQueueController extends AsyncNotifier<TryOnQueue> {
     if (!model.isReady) {
       ref.read(tryOnRefusedProvider.notifier).set((
         held.first,
-        const ApiException(409, 'The model failed', code: 'model_failed'),
+        ApiException(
+          409,
+          model.errorCode ?? 'The model failed',
+          code: 'model_failed',
+        ),
       ));
     }
   }

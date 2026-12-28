@@ -11,6 +11,7 @@ import '../../data/models/tryon.dart';
 import '../../data/providers.dart';
 import '../../routing/app_router.dart';
 import 'tryon_queue.dart';
+import 'tryon_words.dart';
 
 const _months = [
   'January',
@@ -56,6 +57,13 @@ DripPlan? _nextPlan(ProviderContainer c, {String? wanted}) {
   return at >= 0 && at + 1 < plans.length ? plans[at + 1] : null;
 }
 
+/// Whether this build has the plans screen (settings owns it).
+bool hasPlansScreen(ProviderContainer c) => !c
+    .read(routerProvider)
+    .configuration
+    .findMatch(Uri(path: '/plans'))
+    .isError;
+
 /// A refusal as a person would put it, with something to do next. True when
 /// the user wants to try with another photo.
 Future<bool> showTryOnRefusal(
@@ -78,20 +86,25 @@ Future<bool> showTryOnRefusal(
     ),
     'queue_full' => (
       'Ten are already waiting',
-      "Let a couple finish first. They're quick.",
+      'Let one finish first. Each takes about half a minute.',
     ),
     'plan_required' => (
-      'This one needs a bigger plan',
-      "It isn't part of the plan you're on.",
+      'New scenes are a plan up',
+      'Your free try-ons are for fits and pieces. Putting a picture in a new '
+          'place comes with ${_nextPlan(c, wanted: 'pro')?.name ?? 'a bigger '
+                  'plan'}.',
     ),
     _ => (
       "We couldn't work with that photo",
-      'Try one that shows you head to toe, in good light, with nobody else '
-          'in it.',
+      [
+        // `model_failed` carries the server's reason as its message.
+        if (whyNot(e.message).$2 == TryOnFix.newPhoto) whyNot(e.message).$1,
+        'Try one that shows you head to toe, in good light.',
+      ].join(' '),
     ),
   };
   final plan = e.code == 'quota' || e.code == 'plan_required'
-      ? _nextPlan(c)
+      ? _nextPlan(c, wanted: e.code == 'plan_required' ? 'pro' : null)
       : null;
   final again = await showDripSheet<bool>(
     app,
@@ -100,6 +113,18 @@ Future<bool> showTryOnRefusal(
       subtitle: body,
       children: [
         if (plan != null) _PlanOffer(plan: plan, container: c),
+        if (plan != null && hasPlansScreen(c))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: TextAction(
+              'See every plan',
+              padding: EdgeInsets.zero,
+              onTap: () {
+                Navigator.of(ctx).pop();
+                c.read(routerProvider).push('/plans');
+              },
+            ),
+          ),
         switch (e.code) {
           'queue_full' => AppButton(
             label: 'See your try-ons',

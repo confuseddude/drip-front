@@ -9,6 +9,7 @@ import '../../data/providers.dart';
 import 'tryon_queue.dart';
 import 'tryon_refusal.dart';
 import 'tryon_setup_sheet.dart';
+import 'tryon_words.dart';
 
 /// The one way to put the user in clothes, from any screen: a feed fit, a
 /// Studio fit, loose pieces, or an earlier picture in a new scene.
@@ -104,6 +105,17 @@ Future<void> explainRefusal(
       if (retry && app.mounted) return _setUp(app, c, request);
     case 'quota' || 'queue_full' || 'plan_required':
       await showTryOnRefusal(app, c, e);
+    case 'not_everyday_wear':
+      showDripToast(app, whyNot(e.code).$1);
+    case 'bad_scene':
+      showDripToast(app, "That scene isn't there any more. Pick another.");
+    case 'gen_unavailable':
+      showDripToast(
+        app,
+        'Try-ons are taking a break. You still have this one.',
+        action: 'Try again',
+        onAction: () => beginTryOn(app, c, request),
+      );
     default:
       showDripToast(
         app,

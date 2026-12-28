@@ -18,6 +18,7 @@ import '../../data/providers.dart';
 import '../../routing/main_shell.dart';
 import 'start_tryon.dart';
 import 'tryon_queue.dart';
+import 'tryon_words.dart';
 import 'tryon_refusal.dart';
 import 'tryon_tray.dart';
 
@@ -179,7 +180,9 @@ class _Body extends ConsumerWidget {
         showDripToast(context, 'Cancelled. Your try-on is back.');
       }
     } on ApiException catch (e) {
-      if (context.mounted) showDripToast(context, e.friendly);
+      if (context.mounted) {
+        showDripToast(context, couldNotRemove(e.code, e.friendly));
+      }
     }
   }
 }
@@ -219,8 +222,8 @@ class _ModelRow extends ConsumerWidget {
     final p = context.palette;
     final status = switch (model.status) {
       'ready' => 'This is who we dress.',
-      'building' => 'Being built. Usually under a minute.',
-      'failed' => "That photo didn't work. Try another.",
+      'building' => 'Being built. Keep scrolling, we will say when.',
+      'failed' => whyNot(model.errorCode).$1,
       _ => 'Your photo is in. The model comes with your next try-on.',
     };
     return Row(
@@ -358,7 +361,11 @@ class _Dimmed extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 28, 14, 6),
-              child: foot,
+              // A tile is only so tall, whatever the text size.
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.15,
+                child: foot,
+              ),
             ),
           ),
         ),
@@ -433,6 +440,7 @@ class _FailedTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final again = requestFor(job);
+    final fix = whyNot(job.errorCode).$2;
     return _Tile(
       child: _Dimmed(
         image: job.outfitImage,
@@ -447,7 +455,9 @@ class _FailedTile extends ConsumerWidget {
                 style: AppText.manrope(15, weight: FontWeight.w800),
               ),
               Text(
-                'Your try-on came back.',
+                '${whyNot(job.errorCode).$1} Your try-on came back.',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
                 style: AppText.manrope(
                   12,
                   color: AppColors.cream.withValues(alpha: 0.8),
@@ -456,7 +466,13 @@ class _FailedTile extends ConsumerWidget {
               Wrap(
                 spacing: 16,
                 children: [
-                  if (again != null)
+                  if (fix == TryOnFix.newPhoto)
+                    TextAction(
+                      'New photo',
+                      padding: EdgeInsets.zero,
+                      onTap: () => changeTryOnPhoto(context, ref),
+                    )
+                  else if (again != null && fix == TryOnFix.again)
                     TextAction(
                       'Try again',
                       padding: EdgeInsets.zero,
