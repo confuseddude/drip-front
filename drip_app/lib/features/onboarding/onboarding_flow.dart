@@ -43,7 +43,11 @@ enum OnboardStep {
     'Fits you can buy there come up more, and pieces open in the store’s '
         'app when you have it.',
   ),
-  sizes('YOUR SIZE', 'How you like it to sit, and what you know by heart.'),
+  sizes(
+    'YOUR SIZE',
+    'How it sits shapes your feed. The sizes shape your model when you try '
+        'things on.',
+  ),
   skin(
     'YOUR SKIN TONE',
     'Some shades light you up, some wash you out. Tap the one closest to '

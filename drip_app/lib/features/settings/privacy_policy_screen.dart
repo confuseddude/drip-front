@@ -161,8 +161,15 @@ abstract final class PrivacyPolicy {
         (
           'We keep them until you delete them.',
           'Settings, My photos and model, Delete removes the photos, the '
-              'model and your permission to use them. Try-on pictures can be '
-              'deleted one by one. Deleting your account removes all of it.',
+              'model and your permission to use them. Try-on pictures you’ve '
+              'already made stay until you delete them, one by one. Deleting '
+              'your account removes all of it.',
+        ),
+        (
+          'Some are made overnight.',
+          'If your plan includes new fits on you every morning, Drip makes '
+              'those from your model without asking each time. Deleting your '
+              'model stops them.',
         ),
         (
           'Try-on is for adults.',
@@ -198,8 +205,8 @@ abstract final class PrivacyPolicy {
         (
           'Your sizes.',
           'Top, waist, shoe, height and shoulder width, if you add them. '
-              'They’re stored to personalise your fits, and used to make your '
-              'model if you turn on try-on.',
+              'They’re stored with your account and used to make your model if '
+              'you turn on try-on. Fits aren’t picked by size.',
         ),
         (
           'Your skin tone.',
@@ -310,10 +317,17 @@ abstract final class PrivacyPolicy {
       points: [
         (
           'Google Cloud.',
-          'Runs our servers, in Singapore, and makes try-on pictures '
-              '(Vertex AI).',
+          'Runs our servers in Singapore, and makes your model and try-on '
+              'pictures with Vertex AI, which may handle them on Google’s '
+              'servers outside India while it works. The finished pictures '
+              'are kept in private storage there, in Mumbai, or with '
+              'Supabase.',
         ),
-        ('Supabase.', 'Sign-in, our database and file storage, in Singapore.'),
+        (
+          'Supabase.',
+          'Sign-in, our database, and private storage for the photos you '
+              'upload, in Singapore.',
+        ),
         (
           'Google Gemini and Groq.',
           'Name what’s in your wardrobe photos, from the cut-out only, and '

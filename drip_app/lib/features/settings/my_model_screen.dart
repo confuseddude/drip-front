@@ -62,7 +62,8 @@ class _MyModelScreenState extends ConsumerState<MyModelScreen> {
       message:
           'This deletes the photos you gave Drip for try-ons and the model '
           'made from them, and takes back your permission to use them. '
-          'Try-ons stop until you add new ones.',
+          'Try-ons stop until you add new ones. Pictures you’ve already made '
+          'stay until you delete them.',
       confirmLabel: 'DELETE',
       destructive: true,
     );
@@ -206,8 +207,7 @@ class _MyModelScreenState extends ConsumerState<MyModelScreen> {
           'Every try-on dresses this picture. '
               '${n == 1 ? 'It was made from the photo you added.' : 'It was made from the $n photos you added.'} '
               'Only you can see it.',
-        'building' =>
-          'It takes a minute or so. You can leave this screen and carry on.',
+        'building' => 'It takes about half a minute. You can leave this screen and carry on.',
         _ =>
           'We couldn’t make a good picture from those. A full-length photo '
               'in daylight, with nobody else in it, works best.',

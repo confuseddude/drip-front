@@ -34,7 +34,11 @@ enum StylePart {
     'Fits you can buy there come up more, and pieces open in the store’s app '
         'when you have it.',
   ),
-  sizes('Sizes', 'How you like it to sit, and the sizes you know.'),
+  sizes(
+    'Sizes',
+    'How it sits shapes your feed. The sizes shape your model when you try '
+        'things on.',
+  ),
   skin('Skin tone', 'For colour theory: the shades that light you up.'),
   closet('Your closet', 'What you already own, so the feed builds on it.');
 
