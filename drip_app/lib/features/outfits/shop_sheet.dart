@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/platform/shop_link.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/utils/format.dart';
@@ -11,9 +11,8 @@ import '../../core/widgets/tap.dart';
 import '../../data/models/outfit.dart';
 import '../bag/bag_controller.dart';
 
-/// Opens a piece's product page in the store's app when the user has it, else in their browser
-/// ([openShopLink]). Never inside Drip: an in-app tab hides the store's app and can lose the
-/// commission.
+/// Opens a piece's product page on the brand's own store, inside the app (Chrome Custom Tabs on
+/// Android, Safari View on iOS, a new tab on web), so the feed stays one swipe away.
 Future<void> openProductPage(BuildContext context, OutfitPiece piece) =>
     openStoreLink(context, piece.buyUrl, store: piece.brand);
 
@@ -31,7 +30,10 @@ Future<void> openStoreLink(
   }
   var opened = false;
   try {
-    opened = await openShopLink(url!);
+    opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+    if (!opened) {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   } catch (_) {
     opened = false;
   }

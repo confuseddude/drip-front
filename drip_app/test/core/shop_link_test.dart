@@ -1,9 +1,7 @@
 import 'dart:io';
 
 import 'package:drip/core/platform/shop_link.dart';
-import 'package:drip/features/outfits/shop_sheet.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -140,26 +138,6 @@ void main() {
       expect(await openShopLink('https://www.ajio.com/p/1'), isTrue);
       expect(launched, isEmpty);
     });
-  });
-
-  testWidgets('the shop buttons go through it', (t) async {
-    final phone = FakePhone(has: {'com.myntra.android'});
-    storeApps = phone;
-    late BuildContext context;
-    await t.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (c) {
-            context = c;
-            return const SizedBox();
-          },
-        ),
-      ),
-    );
-    await openStoreLink(context, 'https://www.myntra.com/shirts/1');
-    expect(phone.opened, hasLength(1));
-    await openStoreLink(context, _tracked);
-    expectBrowser(_tracked);
   });
 
   test('the manifest names every store app we look for, and nothing asks to '
