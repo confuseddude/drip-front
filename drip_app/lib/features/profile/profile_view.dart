@@ -290,66 +290,64 @@ class _Score extends StatelessWidget {
     }
     final ink = p.onAccent;
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(20, 14, 18, 16),
+      padding: const EdgeInsets.fromLTRB(18, 8, 16, 8),
       decoration: BoxDecoration(
         color: p.accent,
-        borderRadius: BorderRadius.circular(22 * p.roundness),
+        borderRadius: BorderRadius.circular(20 * p.roundness),
       ),
       child: MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 6,
           children: [
             Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
+                Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
                       formatThousands(user.styleScore),
-                      style: AppText.display(54, color: ink, lineHeight: 60),
+                      style: AppText.display(42, color: ink, lineHeight: 50),
                     ),
                   ),
                 ),
-                if (user.rank != null)
-                  Transform.rotate(
-                    angle: -0.07,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: ink,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '#${formatThousands(user.rank!)} on Drip',
-                        style: AppText.manrope(
-                          14,
-                          weight: FontWeight.w800,
-                          color: p.accent,
-                        ),
-                      ),
-                    ),
+                const SizedBox(width: 12),
+                Text(
+                  'Drip score',
+                  style: AppText.manrope(
+                    16,
+                    weight: FontWeight.w800,
+                    lineHeight: 20,
+                    color: ink,
                   ),
+                ),
               ],
             ),
-            Text(
-              'Drip score',
-              style: AppText.manrope(16, weight: FontWeight.w800, color: ink),
-            ),
-            if (user.isMe)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  'Likes on your fits make it. Recent ones count more.',
-                  style: AppText.manrope(
-                    13.5,
-                    weight: FontWeight.w600,
-                    lineHeight: 19,
-                    color: ink.withValues(alpha: 0.82),
+            if (user.rank != null)
+              Transform.rotate(
+                angle: -0.07,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ink,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '#${formatThousands(user.rank!)} on Drip',
+                    style: AppText.manrope(
+                      13.5,
+                      weight: FontWeight.w800,
+                      color: p.accent,
+                    ),
                   ),
                 ),
               ),

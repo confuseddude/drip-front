@@ -83,6 +83,8 @@ void main() {
     await t.tap(labelled('Tomorrow'));
     await settle(t);
     expect(find.text('What are you wearing?'), findsOneWidget);
+    await t.ensureVisible(find.text('Pieces'));
+    await settle(t, 300);
     await t.tap(find.text('Pieces'));
     await settle(t, 600);
     final tiles = find.descendant(

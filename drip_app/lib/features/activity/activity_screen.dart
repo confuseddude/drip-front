@@ -153,9 +153,18 @@ class _Line extends ConsumerWidget {
         ? null
         : '/u/${who.handle}';
     final when = since(item.createdAt);
-    return Row(
+    // With large text the two answers go under the words.
+    final under = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return Flex(
+      direction: under ? Axis.vertical : Axis.horizontal,
+      crossAxisAlignment: under
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.center,
+      mainAxisSize: under ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        Expanded(
+        Flexible(
+          flex: under ? 0 : 1,
+          fit: FlexFit.tight,
           child: Tap(
             onTap: to == null ? null : () => context.push(to),
             scale: 0.99,

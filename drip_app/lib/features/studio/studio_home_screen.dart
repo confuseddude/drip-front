@@ -350,22 +350,26 @@ class _PhotoStudioDoor extends StatelessWidget {
       semanticLabel: 'Photo studio. Your fits, shot somewhere good',
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22 * context.palette.roundness),
-        child: SizedBox(
-          height: 176,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 176),
           child: Stack(
-            fit: StackFit.expand,
+            alignment: Alignment.bottomLeft,
             children: [
-              DripImage(
-                sceneImage('neon-street')!,
-                alignment: const Alignment(0, 0.35),
-                logicalWidth: 720,
+              Positioned.fill(
+                child: DripImage(
+                  sceneImage('neon-street')!,
+                  alignment: const Alignment(0, 0.35),
+                  logicalWidth: 720,
+                ),
               ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [Color(0xD9080A12), Color(0x33080A12)],
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Color(0xD9080A12), Color(0x33080A12)],
+                    ),
                   ),
                 ),
               ),
@@ -373,7 +377,7 @@ class _PhotoStudioDoor extends StatelessWidget {
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       'Photo studio',

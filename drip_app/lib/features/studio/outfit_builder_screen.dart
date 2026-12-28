@@ -567,6 +567,7 @@ class _Sources extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 375;
     Widget source(IconData icon, String label, String full, VoidCallback go) =>
         Expanded(
           child: Tap(
@@ -587,7 +588,13 @@ class _Sources extends StatelessWidget {
                       child: Text(
                         label,
                         maxLines: 1,
-                        style: AppText.manrope(12, weight: FontWeight.w600),
+                        // Four across: they stay one size, and the whole
+                        // name is read out.
+                        textScaler: TextScaler.noScaling,
+                        style: AppText.manrope(
+                          narrow ? 10.5 : 12,
+                          weight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),

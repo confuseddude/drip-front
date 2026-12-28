@@ -105,7 +105,11 @@ class DripUser {
   /// "Mostly streetwear, some techwear": the aesthetics as a person would say
   /// them. Empty when there's nothing to go on yet.
   String get styleLine {
-    final names = [for (final a in aesthetics.take(3)) a.label.toLowerCase()];
+    final names = [
+      for (final a in aesthetics.take(3))
+        // "Y2K" stays a name; "Streetwear" reads better as a word.
+        a.label.contains(RegExp(r'\d')) ? a.label : a.label.toLowerCase(),
+    ];
     if (names.isEmpty) return '';
     if (names.length == 1) return _cap(names.first);
     final lead = aesthetics.first.share;

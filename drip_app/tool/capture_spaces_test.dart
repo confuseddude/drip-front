@@ -628,7 +628,12 @@ void main() {
     await _go(t, c, '/wishlist', 'profile_10_wishlist_page');
     await _tap(t, find.byIcon(Icons.add_rounded));
     await _shot(t, 'profile_11_wish_add');
+    await t.tapAt(const Offset(200, 20));
+    await _settle(t);
     await _go(t, c, '/me/colour-theory', 'profile_12_colour');
+    await _go(t, c, '/wardrobe/import', 'wardrobe_08_import');
+    await _go(t, c, '/wardrobe/item/w${_p('TOPS', 1).id}', 'wardrobe_09_piece');
+    await _go(t, c, '/wardrobe/capture', 'wardrobe_10_capture');
   });
 
   _group('wardrobe', (t) async {
@@ -644,6 +649,8 @@ void main() {
     await t.tapAt(const Offset(200, 20));
     await _settle(t);
     await _go(t, c, '/wardrobe/calendar/2026-12-29', 'wardrobe_06_plan');
+    await t.ensureVisible(find.text('Pieces'));
+    await _settle(t, 300);
     await _tap(t, find.text('Pieces'));
     await _shot(t, 'wardrobe_07_pieces');
   });

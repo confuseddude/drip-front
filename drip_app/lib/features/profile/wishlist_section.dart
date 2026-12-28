@@ -265,34 +265,38 @@ class WishRow extends StatelessWidget {
                       lineHeight: 20,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        if (size.isNotEmpty)
-                          TextSpan(
-                            text: 'Size $size',
-                            style: AppText.manrope(
-                              14,
-                              weight: FontWeight.w700,
-                              color: AppColors.cyan,
+                  if (size.isNotEmpty ||
+                      brand.isNotEmpty ||
+                      (item.price ?? 0) > 0) ...[
+                    const SizedBox(height: 4),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          if (size.isNotEmpty)
+                            TextSpan(
+                              text: 'Size $size',
+                              style: AppText.manrope(
+                                14,
+                                weight: FontWeight.w700,
+                                color: AppColors.cyan,
+                              ),
                             ),
-                          ),
-                        if (size.isNotEmpty && brand.isNotEmpty)
-                          const TextSpan(text: '   '),
-                        if (brand.isNotEmpty) TextSpan(text: brand),
-                        if ((item.price ?? 0) > 0) ...[
-                          if (size.isNotEmpty || brand.isNotEmpty)
+                          if (size.isNotEmpty && brand.isNotEmpty)
                             const TextSpan(text: '   '),
-                          TextSpan(
-                            text: formatPrice(item.price!),
-                            style: AppText.mono(13.5, color: AppColors.cream),
-                          ),
+                          if (brand.isNotEmpty) TextSpan(text: brand),
+                          if ((item.price ?? 0) > 0) ...[
+                            if (size.isNotEmpty || brand.isNotEmpty)
+                              const TextSpan(text: '   '),
+                            TextSpan(
+                              text: formatPrice(item.price!),
+                              style: AppText.mono(13.5, color: AppColors.cream),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
+                      style: AppText.manrope(14, color: AppColors.muted),
                     ),
-                    style: AppText.manrope(14, color: AppColors.muted),
-                  ),
+                  ],
                   if (note.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),

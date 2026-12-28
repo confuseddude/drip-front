@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -119,27 +121,33 @@ class _YouSectionState extends ConsumerState<YouSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          height: _stage,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24 * context.palette.roundness),
-            child: PageView.builder(
-              controller: _pages,
-              itemCount: shots.length,
-              onPageChanged: (i) {
-                Haptics.tick();
-                setState(() => _at = i);
-              },
-              itemBuilder: (context, i) => ColoredBox(
-                color: AppColors.surface,
-                child: DripImage(
-                  shots[i].image,
-                  // Feet in the frame matter more than the ceiling.
-                  alignment: Alignment.bottomCenter,
-                  logicalWidth: 520,
-                  semanticLabel: shots[i].job == null
-                      ? 'You, ${shots[i].label.toLowerCase()}'
-                      : 'You in ${shots[i].label}',
+        Center(
+          child: SizedBox(
+            height: _stage,
+            // A tall picture stays tall on a wide screen.
+            width: math.min(MediaQuery.sizeOf(context).width, _stage * 0.8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                24 * context.palette.roundness,
+              ),
+              child: PageView.builder(
+                controller: _pages,
+                itemCount: shots.length,
+                onPageChanged: (i) {
+                  Haptics.tick();
+                  setState(() => _at = i);
+                },
+                itemBuilder: (context, i) => ColoredBox(
+                  color: AppColors.surface,
+                  child: DripImage(
+                    shots[i].image,
+                    // Feet in the frame matter more than the ceiling.
+                    alignment: Alignment.bottomCenter,
+                    logicalWidth: 520,
+                    semanticLabel: shots[i].job == null
+                        ? 'You, ${shots[i].label.toLowerCase()}'
+                        : 'You in ${shots[i].label}',
+                  ),
                 ),
               ),
             ),
@@ -160,7 +168,7 @@ class _YouSectionState extends ConsumerState<YouSection> {
                   ),
                   Text(
                     now.job == null
-                        ? 'Your model. Every try-on starts from it'
+                        ? 'Every try-on starts here'
                         : now.job!.isPhoto
                         ? 'From the photo studio'
                         : 'Tried on',

@@ -43,7 +43,7 @@ class NamedColour {
       if (l > 0.42) return n('tan');
       return n('brown');
     }
-    if (h >= 10 && h < 40 && l < 0.34) return n('brown');
+    if (h >= 10 && h < 40 && l < 0.27) return n('brown');
     if (h >= 200 && h < 255 && l < 0.27) return n('navy');
     if (h >= 195 && h < 235 && chroma < 0.32) return n('denim blue');
     if (h >= 45 && h < 100 && l < 0.5 && chroma < 0.42) return hued('olive');
