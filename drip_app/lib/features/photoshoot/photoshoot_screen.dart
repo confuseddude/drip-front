@@ -1,524 +1,511 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
+import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_button.dart';
-import '../../core/widgets/controls.dart';
 import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/overlays.dart';
-import '../../core/widgets/states.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/tap.dart';
-import '../../core/widgets/top_bar.dart';
-import '../../data/api/api_client.dart';
-import '../../data/mock/mock_content.dart';
-import '../../data/models/account.dart';
-import '../../data/models/outfit.dart';
-import '../../data/models/stylist.dart';
+import '../../data/models/meta.dart';
+import '../../data/models/tryon.dart';
 import '../../data/providers.dart';
-import '../../routing/main_shell.dart';
-import '../onboarding/local_selfie.dart';
 import '../outfits/outfit_controller.dart';
-import 'photoshoot_controller.dart';
+import '../profile/page_kit.dart';
+import '../tryon/start_tryon.dart';
+import '../tryon/tryon_queue.dart';
+import 'photo_look.dart';
+import 'photo_tile.dart';
+import 'scenes.dart';
 
+/// The photo studio: pick a place, pick what you're wearing, and get a
+/// picture of you there, ready to post. Pictures join the same queue as
+/// try-ons and collect below.
 class PhotoshootScreen extends ConsumerStatefulWidget {
-  const PhotoshootScreen({super.key});
+  const PhotoshootScreen({super.key, this.lookId, this.sceneId});
+
+  /// Opens with this on ([PhotoLook.id]).
+  final String? lookId;
+  final String? sceneId;
 
   @override
   ConsumerState<PhotoshootScreen> createState() => _PhotoshootScreenState();
 }
 
 class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
-  final _picker = ImagePicker();
-  bool _uploadingSelfie = false;
+  late String? _lookId = widget.lookId;
+  late String? _sceneId = widget.sceneId;
+  bool _busy = false;
+  final _pictures = GlobalKey();
 
-  @override
-  void initState() {
-    super.initState();
-    // Pick up fits liked or saved since the library was last loaded.
-    Future.microtask(() {
-      if (mounted) ref.invalidate(libraryProvider);
-    });
-  }
-
-  /// The selfie for Gen: kept on this phone only (`LocalSelfie`), never
-  /// uploaded. Gen renders the fit on its own until it's reworked to use it.
-  Future<bool> _addSelfie() async {
-    var guided = false;
-    final source = await showDripSheet<ImageSource?>(
+  Future<void> _pickLook(PhotoLooks looks, PhotoLook? now) async {
+    Haptics.tick();
+    final picked = await showDripSheet<String>(
       context,
-      builder: (ctx) => SheetContent(
-        title: 'ADD A SELFIE',
-        subtitle:
-            'Use a clear, front-facing photo in good light. It stays on this '
-            'phone, never uploaded.',
-        children: [
-          AppButton(
-            label: 'GUIDED SELFIE ✦',
-            height: 44,
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              guided = true;
-            },
-          ),
-          const SizedBox(height: 10),
-          AppButton(
-            label: 'QUICK SELFIE',
-            style: AppButtonStyle.outline,
-            height: 44,
-            onPressed: () => Navigator.of(ctx).pop(ImageSource.camera),
-          ),
-          const SizedBox(height: 10),
-          AppButton(
-            label: 'CHOOSE FROM LIBRARY',
-            style: AppButtonStyle.outline,
-            height: 44,
-            onPressed: () => Navigator.of(ctx).pop(ImageSource.gallery),
-          ),
-        ],
-      ),
+      builder: (_) => _LookSheet(looks: looks, selected: now?.id),
     );
-    if (guided && mounted) {
-      // The coordinator saves the selfie itself and pops with true.
-      return await context.push<bool>('/selfie') ?? false;
-    }
-    if (source == null || !mounted) return false;
-    setState(() => _uploadingSelfie = true);
-    try {
-      final picked = await ref.read(localSelfieProvider.notifier).pick(source);
-      if (picked && mounted) {
-        showDripToast(context, 'Selfie saved on this phone');
-      }
-      return picked;
-    } on SelfieUnavailable catch (e) {
-      if (mounted) showDripToast(context, e.message);
-      return false;
-    } catch (_) {
-      if (mounted) showDripToast(context, 'Camera unavailable');
-      return false;
-    } finally {
-      if (mounted) setState(() => _uploadingSelfie = false);
-    }
+    if (picked != null && mounted) setState(() => _lookId = picked);
   }
 
-  Future<void> _customScene(PhotoshootController c) async {
-    final t = TextEditingController();
-    final label = await showDripSheet<String>(
-      context,
-      builder: (ctx) => SheetContent(
-        title: 'CUSTOM SCENE',
-        subtitle: 'Describe the environment for this shoot.',
-        children: [
-          DripField(
-            controller: t,
-            hint: 'e.g. Rooftop at dawn',
-            radius: 14,
-            autofocus: true,
-            onSubmitted: (v) => Navigator.of(ctx).pop(v),
-          ),
-          const SizedBox(height: 14),
-          AppButton(
-            label: 'USE SCENE',
-            height: 44,
-            onPressed: () => Navigator.of(ctx).pop(t.text),
-          ),
-        ],
-      ),
-    );
-    t.dispose();
-    if (label != null && label.trim().isNotEmpty) {
-      c.setScene('custom', customLabel: label.trim());
-    }
-  }
-
-  Future<void> _generate() async {
-    final s = ref.read(photoshootProvider);
-    final controller = ref.read(photoshootProvider.notifier);
-    final fits = ref.read(shootableFitsProvider).value ?? const <Outfit>[];
-    final fit =
-        fits.where((o) => o.id == s.fitId).firstOrNull ?? fits.firstOrNull;
-    if (fit == null) {
-      showDripToast(context, 'Save or like a fit in the Scroll first');
-      return;
-    }
-
-    String? real;
-    if (s.mode == ShootMode.real) {
-      try {
-        final file = await _picker.pickImage(
-          source: ImageSource.camera,
-          maxWidth: 1600,
-          imageQuality: 88,
-        );
-        if (file == null) return;
-        real = file.path;
-      } catch (_) {
-        if (mounted) {
-          showDripToast(context, 'Camera unavailable — switch to AI GEN');
-        }
-        return;
-      }
-    } else {
-      final Account account;
-      try {
-        account = await ref.read(accountProvider.future);
-      } on ApiException catch (e) {
-        if (mounted) showDripToast(context, e.friendly);
-        return;
-      }
-      if (!mounted) return;
-      if (account.genCreditsRemaining <= 0) {
-        showDripToast(context, "You've used all your AI GEN credits");
-        return;
-      }
-      if (ref.read(localSelfieProvider).value == null && !await _addSelfie()) {
-        return;
-      }
-    }
-    await controller.generate(fit: fit, realImage: real);
+  Future<void> _shoot(PhotoLook look, MetaOption scene) async {
+    Haptics.commit();
+    setState(() => _busy = true);
+    int count() =>
+        ref.read(tryOnQueueProvider).value?.jobs.length ?? 0;
+    final before = count();
+    await startTryOn(context, ref, look.inScene(scene.id));
     if (!mounted) return;
-    final render = ref.read(photoshootProvider).render;
-    if (render.hasError) {
-      final e = render.error;
-      showDripToast(
-        context,
-        e is GenCreditsUsedUp
-            ? "You've used all your AI GEN credits"
-            : e is ApiException
-            ? e.friendly
-            : 'The render failed — try again',
-      );
-      return;
-    }
-    if (render.value?.fellBack ?? false) {
-      showDripToast(
-        context,
-        "Gen couldn't render this one, so here's the fit. Credit refunded.",
+    setState(() => _busy = false);
+    if (count() <= before) return;
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _pictures.currentContext;
+    if (at != null && at.mounted) {
+      await Scrollable.ensureVisible(
+        at,
+        duration: Motion.dur(at, Motion.content),
+        curve: Motion.out,
+        alignment: 0.1,
       );
     }
-    context.push('/photoshoot/result');
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(photoshootProvider);
-    final c = ref.read(photoshootProvider.notifier);
-    final fits = ref.watch(shootableFitsProvider);
-    final account = ref.watch(accountProvider).value;
-    final accent = context.palette.accent;
+    final meta = ref.watch(metaProvider);
+    final looks = ref.watch(photoLooksProvider);
+    final queue = ref.watch(tryOnQueueProvider);
+    final photos = [
+      for (final j in queue.value?.jobs ?? const <TryOnJob>[])
+        if (j.isPhoto) j,
+    ];
+    final scenes = meta.value?.scenes ?? const <MetaOption>[];
+    final look = looks.byId(_lookId) ?? looks.all.firstOrNull;
+    final scene =
+        scenes.where((s) => s.id == _sceneId).firstOrNull ??
+        scenes.firstOrNull;
+    final left = queue.value?.allowance;
 
-    return ShellPage(
-      child: Column(
-        children: [
-          DripTopBar(
-            title: 'STUDIO SHOT',
-            leading: const BackGlyph(),
-            trailing: GlyphButton(
-              '⚡',
-              label: 'Render engine',
-              onTap: () => showDripToast(context, 'Render engine ready'),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [
-                const SectionLabel('SELECT SHOOT MODE'),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ModeTab(
-                        label: 'REAL LOOK',
-                        selected: s.mode == ShootMode.real,
-                        onTap: () => c.setMode(ShootMode.real),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _ModeTab(
-                        label: 'AI GEN ✦',
-                        selected: s.mode == ShootMode.ai,
-                        onTap: () => c.setMode(ShootMode.ai),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _ModeTab(
-                        label: 'EDITS',
-                        selected: false,
-                        dimmed: true,
-                        onTap: () => showAfterBeta(context, 'Edits'),
-                      ),
-                    ),
-                  ],
+    return Scaffold(
+      backgroundColor: context.palette.ground,
+      body: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final side = box.maxWidth > 760
+                ? (box.maxWidth - 720) / 2
+                : kGutter;
+            final width = box.maxWidth - side * 2;
+            return CustomScrollView(
+              slivers: [
+                const SliverToBoxAdapter(
+                  child: PageHead('Photo studio', back: true),
                 ),
-                if (s.mode == ShootMode.ai) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          account == null
-                              ? 'AI GEN PUTS YOU IN THE FIT'
-                              : '${account.genCreditsRemaining} AI GEN '
-                                    '${account.genCreditsRemaining == 1 ? 'CREDIT' : 'CREDITS'} LEFT',
-                          style: AppText.mono(9, color: AppColors.muted),
+                if (meta.hasError && !meta.hasValue)
+                  SliverToBoxAdapter(
+                    child: Trouble(
+                      'Check your connection and give it another go.',
+                      onRetry: () => ref.invalidate(metaProvider),
+                    ),
+                  )
+                else if (!meta.hasValue)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: side),
+                      child: ShimmerScope(
+                        child: Skeleton(
+                          height: _stageHeight(box),
+                          radius: 26,
                         ),
                       ),
-                      Tap(
-                        onTap: _uploadingSelfie ? null : _addSelfie,
-                        semanticLabel: 'Add or replace your selfie',
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Text(
-                            _uploadingSelfie
-                                ? 'SAVING…'
-                                : ref.watch(localSelfieProvider).value != null
-                                ? 'SELFIE ON THIS PHONE ✓'
-                                : 'ADD A SELFIE →',
-                            style: AppText.mono(9, color: AppColors.cyan),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
+                  )
+                else if (scene == null)
+                  const SliverToBoxAdapter(
+                    child: Blank(
+                      title: 'Not open yet',
+                      body: "The photo studio's being set up. Check back soon.",
+                    ),
+                  )
+                else ...[
+                  SliverToBoxAdapter(
+                    child: _Stage(
+                      scenes: scenes,
+                      scene: scene,
+                      look: look,
+                      side: side,
+                      height: _stageHeight(box),
+                      onScene: (s) => setState(() => _sceneId = s.id),
+                      onLook: () => _pickLook(looks, look),
+                    ),
                   ),
-                ],
-                const SizedBox(height: 20),
-                const SectionLabel('SELECT THE FIT TO SHOOT'),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 154,
-                  child: fits.when(
-                    data: (items) => items.isEmpty
-                        ? const EmptyState(
-                            title: 'NO FITS TO SHOOT',
-                            message:
-                                'Save or like a fit in the Scroll to shoot it.',
-                          )
-                        : ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: items.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 12),
-                            itemBuilder: (context, i) {
-                              final item = items[i];
-                              final activeId = items.any((i) => i.id == s.fitId)
-                                  ? s.fitId
-                                  : items.first.id;
-                              final selected = item.id == activeId;
-                              return Tap(
-                                onTap: () => c.setFit(item.id),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 160),
-                                  width: 160,
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color: selected
-                                          ? AppColors.cyan
-                                          : AppColors.elevated,
-                                      width: selected ? 1.5 : 1,
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(side, 18, side, 0),
+                    sliver: SliverList.list(
+                      children: [
+                        AnimatedSwitcher(
+                          duration: Motion.dur(context, Motion.quick),
+                          child: Align(
+                            key: ValueKey(scene.id),
+                            alignment: Alignment.centerLeft,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  scene.label,
+                                  style: AppText.display(24, lineHeight: 28),
+                                ),
+                                if (scene.blurb.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    scene.blurb,
+                                    style: AppText.manrope(
+                                      15,
+                                      color: AppColors.muted,
+                                      lineHeight: 21,
                                     ),
                                   ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: SizedBox(
-                                          height: 100,
-                                          width: double.infinity,
-                                          child: DripImage(item.image),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        item.title.toUpperCase(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppText.display(
-                                          10,
-                                          lineHeight: 12,
-                                          color: selected
-                                              ? AppColors.cream
-                                              : AppColors.muted,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        selected
-                                            ? 'ACTIVE SELECTION'
-                                            : '✦ DRIP ${item.rate}',
-                                        style: AppText.mono(
-                                          8,
-                                          lineHeight: 10,
-                                          color: selected
-                                              ? AppColors.cyan
-                                              : AppColors.muted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
+                                ],
+                              ],
+                            ),
                           ),
-                    loading: () => const LoadingState(compact: true),
-                    error: (e, _) => ErrorState.from(
-                      e,
-                      onRetry: () => ref.invalidate(libraryProvider),
+                        ),
+                        const SizedBox(height: 16),
+                        PillButton(
+                          look == null ? 'Pick what to wear' : 'Take the picture',
+                          kind: PillKind.accent,
+                          expand: true,
+                          height: 54,
+                          busy: _busy,
+                          onTap: () => look == null
+                              ? _pickLook(looks, look)
+                              : _shoot(look, scene),
+                        ),
+                        if (left != null && left.limit > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(
+                              left.remaining == 0
+                                  ? "That's all your pictures for this month"
+                                  : '${left.remaining} of ${left.limit} '
+                                        'pictures left this month',
+                              textAlign: TextAlign.center,
+                              style: AppText.manrope(
+                                13.5,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
+                ],
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(side, 34, side, 12),
+                  sliver: SliverToBoxAdapter(
+                    key: _pictures,
+                    child: photos.isEmpty
+                        ? null
+                        : Text('Your pictures', style: AppText.display(19)),
+                  ),
                 ),
-                const SizedBox(height: 20),
-                const SectionLabel('SELECT SCENE ENVIRONMENT'),
-                const SizedBox(height: 12),
-                GridView.count(
-                  crossAxisCount: 3,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 112 / 90,
-                  children: [
-                    for (final scene in MockContent.scenes)
-                      _SceneCard(
-                        scene: scene,
-                        label: scene.id == 'custom' && s.customLabel != null
-                            ? s.customLabel!.toUpperCase()
-                            : scene.label,
-                        selected: s.sceneId == scene.id,
-                        accent: accent,
-                        onTap: () => scene.id == 'custom'
-                            ? _customScene(c)
-                            : c.setScene(scene.id),
-                      ),
-                  ],
+                if (photos.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: side),
+                    sliver: PhotoGrid(jobs: photos, width: width),
+                  ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 32 + MediaQuery.paddingOf(context).bottom,
+                  ),
                 ),
               ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: AppButton(
-              label: 'GENERATE SCENE LOOK ✦',
-              height: 44,
-              loading: s.render.isLoading,
-              onPressed: _generate,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ModeTab extends StatelessWidget {
-  const _ModeTab({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.dimmed = false,
-  });
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  /// Shown but not available yet (still tappable, to say so).
-  final bool dimmed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: onTap == null || dimmed ? 0.4 : 1,
-      child: Tap(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          height: 29,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.cream : AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: selected || onTap == null || dimmed
-                ? null
-                : Border.all(color: AppColors.elevated),
-          ),
-          child: Text(
-            label,
-            style: AppText.mono(
-              10,
-              color: selected ? AppColors.base : AppColors.muted,
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
   }
+
+  /// Tall enough to feel the place, short enough that the button shows.
+  static double _stageHeight(BoxConstraints box) =>
+      (box.maxHeight * 0.52).clamp(240.0, 560.0);
 }
 
-class _SceneCard extends StatelessWidget {
-  const _SceneCard({
+/// The places, one at a time and full of picture, with what the user is
+/// wearing pinned to the corner.
+class _Stage extends StatefulWidget {
+  const _Stage({
+    required this.scenes,
     required this.scene,
-    required this.label,
-    required this.selected,
-    required this.accent,
+    required this.look,
+    required this.side,
+    required this.height,
+    required this.onScene,
+    required this.onLook,
+  });
+  final List<MetaOption> scenes;
+  final MetaOption scene;
+  final PhotoLook? look;
+  final double side;
+  final double height;
+  final ValueChanged<MetaOption> onScene;
+  final VoidCallback onLook;
+
+  @override
+  State<_Stage> createState() => _StageState();
+}
+
+class _StageState extends State<_Stage> {
+  PageController? _pages;
+  double _fraction = 0;
+
+  int get _at => widget.scenes.indexWhere((s) => s.id == widget.scene.id);
+
+  /// The next place shows at the edge, so it's plain there are more.
+  void _fit(double width) {
+    final fraction = ((width - widget.side * 2 - 24) / width).clamp(0.4, 0.95);
+    if (_pages != null && (fraction - _fraction).abs() < 0.001) return;
+    _pages?.dispose();
+    _fraction = fraction;
+    _pages = PageController(
+      viewportFraction: fraction,
+      initialPage: _at < 0 ? 0 : _at,
+    );
+  }
+
+  @override
+  void dispose() {
+    _pages?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final round = 26 * context.palette.roundness;
+    return LayoutBuilder(
+      builder: (context, box) {
+        _fit(box.maxWidth);
+        return SizedBox(
+          height: widget.height,
+          child: Stack(
+            children: [
+              PageView.builder(
+                key: ValueKey(_fraction),
+                controller: _pages,
+                itemCount: widget.scenes.length,
+                onPageChanged: (i) {
+                  Haptics.tick();
+                  widget.onScene(widget.scenes[i]);
+                },
+                itemBuilder: (context, i) {
+                  final s = widget.scenes[i];
+                  final image = sceneImage(s.id);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Semantics(
+                      label: '${s.label}. ${s.blurb}',
+                      image: true,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(round),
+                        child: image == null
+                            ? ColoredBox(
+                                color: AppColors.elevated,
+                                child: Center(
+                                  child: Text(
+                                    s.label,
+                                    style: AppText.display(22),
+                                  ),
+                                ),
+                              )
+                            : DripImage(
+                                image,
+                                logicalWidth: box.maxWidth * _fraction,
+                              ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              Positioned(
+                left: widget.side + 24,
+                bottom: 14,
+                child: _Wearing(
+                  look: widget.look,
+                  height: (widget.height * 0.36).clamp(104.0, 190.0),
+                  onTap: widget.onLook,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Wearing extends StatelessWidget {
+  const _Wearing({
+    required this.look,
+    required this.height,
     required this.onTap,
   });
-  final ShootScene scene;
-  final String label;
-  final bool selected;
-  final Color accent;
+  final PhotoLook? look;
+  final double height;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final l = look;
     return Tap(
       onTap: onTap,
-      semanticLabel: label,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: selected ? accent : AppColors.elevated),
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: scene.image == null
-                      ? ColoredBox(color: AppColors.elevated)
-                      : DripImage(scene.image!),
+      scale: 0.96,
+      semanticLabel: l == null
+          ? 'Pick what to wear'
+          : "You're wearing ${l.title}. Tap to change",
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: height * 0.72,
+            height: height,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1ECE0),
+              borderRadius: BorderRadius.circular(17),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x66000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
                 ),
+              ],
+            ),
+            child: AnimatedSwitcher(
+              duration: Motion.dur(context, Motion.quick),
+              child: l == null
+                  ? const Center(
+                      key: ValueKey('none'),
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 30,
+                        color: Color(0xFF0E1018),
+                      ),
+                    )
+                  : SizedBox.expand(
+                      key: ValueKey(l.id),
+                      child: LookPicture(l, radius: 14),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            constraints: const BoxConstraints(minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xE60E1018),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              l == null ? 'Pick a fit' : 'Change fit',
+              style: AppText.manrope(
+                13,
+                weight: FontWeight.w700,
+                color: const Color(0xFFF1ECE0),
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: AppText.mono(
-                9,
-                lineHeight: 12,
-                color: selected ? accent : AppColors.cream,
-              ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Everything there is to wear: try-ons first, since the user is already in
+/// them.
+class _LookSheet extends ConsumerWidget {
+  const _LookSheet({required this.looks, required this.selected});
+  final PhotoLooks looks;
+  final String? selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (looks.isEmpty) {
+      final loading = ref.watch(libraryProvider).isLoading;
+      return SheetBody(
+        title: loading ? 'Getting your fits' : 'Nothing to wear yet',
+        lead: loading
+            ? null
+            : 'Save a fit from the Scroll or build one in the Studio, then '
+                  'bring it here.',
+        children: [
+          if (!loading) ...[
+            PillButton(
+              'Find a fit',
+              kind: PillKind.accent,
+              expand: true,
+              onTap: () {
+                Navigator.of(context).pop();
+                context.go('/scroll');
+              },
+            ),
+            const SizedBox(height: 10),
+            PillButton(
+              'Build one',
+              expand: true,
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push('/studio/builder');
+              },
             ),
           ],
+        ],
+      );
+    }
+    Widget row(String title, List<PhotoLook> list) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: AppText.manrope(15, weight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 164,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: list.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) => Tap(
+              onTap: () => Navigator.of(context).pop(list[i].id),
+              semanticLabel: 'Wear ${list[i].title}',
+              child: Container(
+                width: 116,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    width: 2.5,
+                    color: list[i].id == selected
+                        ? context.palette.accent
+                        : AppColors.transparent,
+                  ),
+                ),
+                child: LookPicture(list[i]),
+              ),
+            ),
+          ),
         ),
-      ),
+        const SizedBox(height: 20),
+      ],
+    );
+    return SheetBody(
+      title: 'What are you wearing?',
+      children: [
+        if (looks.tried.isNotEmpty) row('Your try-ons', looks.tried),
+        if (looks.built.isNotEmpty) row('Built by you', looks.built),
+        if (looks.saved.isNotEmpty) row('Saved and liked', looks.saved),
+      ],
     );
   }
 }

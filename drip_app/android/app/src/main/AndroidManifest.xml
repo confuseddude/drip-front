@@ -10,6 +10,8 @@
     <!-- Keeps a gallery import uploading while the user is in another app. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <!-- "Save" on a picture, on Android 10 and older only. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <application
         android:label="drip"
         android:name="${applicationName}"
