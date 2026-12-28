@@ -30,6 +30,18 @@ class LocalStore {
   bool get prefsPending => _prefs.getBool(_prefsPending) ?? false;
   Future<void> setPrefsPending(bool v) => _prefs.setBool(_prefsPending, v);
 
+  /// Plans the user asked to be told about.
+  Set<String> get planInterest =>
+      _prefs.getStringList('plans.interest')?.toSet() ?? {};
+  Future<void> setPlanInterest(Set<String> v) =>
+      _prefs.setStringList('plans.interest', v.toList());
+
+  /// The account this device's picks belong to: they were saved to it, or
+  /// came from it. Null while nobody's signed in.
+  String? get picksOwner => _prefs.getString('onboarding.owner');
+  Future<void> setPicksOwner(String id) =>
+      _prefs.setString('onboarding.owner', id);
+
   /// Prefs fields changed on this device since it last matched the account.
   Set<String> get touchedFields =>
       _prefs.getStringList('onboarding.touched')?.toSet() ?? {};
@@ -43,8 +55,7 @@ class LocalStore {
       ? _prefs.remove('media.selfie')
       : _prefs.setString('media.selfie', v);
 
-  /// Onboarding was just finished on this device: the next sign-in shows the
-  /// one-time "your Drip is ready" moment before Home.
+  /// Onboarding still has steps to go: `/start` opens on them.
   bool get firstRunPending => _prefs.getBool('onboarding.firstRun') ?? false;
   Future<void> setFirstRunPending(bool v) =>
       _prefs.setBool('onboarding.firstRun', v);

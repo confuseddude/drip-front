@@ -7,22 +7,23 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/theme/drip_skin.dart';
-import '../../core/widgets/app_button.dart';
+import '../../core/platform/shop_link.dart';
 import '../../core/widgets/controls.dart';
 import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/overlays.dart';
 import '../../core/widgets/tap.dart';
 import '../../core/widgets/top_bar.dart';
 import '../../data/api/api_client.dart';
-import '../../data/models/settings.dart';
+import '../../data/models/account.dart';
 import '../../data/providers.dart';
 import '../profile/profile_edit.dart';
 import '../../routing/main_shell.dart';
 import '../session/reset_app_state.dart';
 import '../session/session_controller.dart';
 import '../social/social_controller.dart';
-import '../onboarding/onboarding_data.dart';
+import '../onboarding/onboarding_widgets.dart';
+import '../onboarding/style_editor_screen.dart';
+import '../report/report_bug_sheet.dart';
 import 'settings_controller.dart';
 import '../hints/hints.dart';
 
@@ -36,9 +37,9 @@ class SettingsScreen extends ConsumerWidget {
       context,
       title: 'DELETE YOUR ACCOUNT?',
       message:
-          'This permanently deletes your Drip account: your wardrobe photos, '
-          'saved and liked fits, studio fits and Gen renders. It can\'t be '
-          'undone.',
+          'This permanently deletes your Drip account: your wardrobe, saved '
+          'and liked fits, Studio fits, wishlist, your photos and model, and '
+          'every try-on. It can\'t be undone.',
       confirmLabel: 'DELETE FOREVER',
       destructive: true,
     );
@@ -56,6 +57,108 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    final ok = await showDripConfirm(
+      context,
+      title: 'LOG OUT?',
+      message:
+          'You\'ll need to sign in again to see your feed and wardrobe. '
+          'Selfies kept on this phone are deleted.',
+      confirmLabel: 'LOG OUT',
+      destructive: true,
+    );
+    if (!ok) return;
+    await ref.read(sessionProvider.notifier).logout();
+    resetAppState(ref);
+    if (context.mounted) context.go('/welcome');
+  }
+
+  static const _audiences = [
+    ('everyone', 'Everyone', 'Anyone on Drip, unless your account is private.'),
+    ('followers', 'Followers', 'People who follow you.'),
+    ('private', 'Only me', 'Nobody else, not even as a hint.'),
+  ];
+
+  Future<void> _wishlist(
+    BuildContext context,
+    WidgetRef ref,
+    String now,
+  ) async {
+    final pick = await showDripSheet<String>(
+      context,
+      builder: (ctx) => SheetContent(
+        title: 'WHO SEES MY WISHLIST',
+        children: [
+          for (final (id, label, note) in _audiences)
+            Tap(
+              onTap: () => Navigator.of(ctx).pop(id),
+              semanticLabel: '$label. $note${id == now ? ' Picked' : ''}',
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: AppText.manrope(
+                                16,
+                                weight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              note,
+                              style: AppText.manrope(
+                                13,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (id == now)
+                        Icon(
+                          Icons.check_rounded,
+                          color: context.palette.accent,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (pick == null || pick == now || !context.mounted) return;
+    await _patch(
+      context,
+      ref,
+      () => ref
+          .read(accountRepositoryProvider)
+          .updateProfile(wishlistVisibility: pick),
+    );
+  }
+
+  /// Saves a privacy choice; the row shows the account's own answer, so a
+  /// failed save never looks like it worked.
+  Future<void> _patch(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> Function() save,
+  ) async {
+    try {
+      await save();
+      ref.invalidate(accountProvider);
+      if (context.mounted) showDripToast(context, 'Saved');
+    } on ApiException catch (e) {
+      if (context.mounted) showDripToast(context, e.friendly);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
@@ -64,19 +167,15 @@ class SettingsScreen extends ConsumerWidget {
     final email = ref.watch(sessionProvider.select((s) => s.user?.email));
     final picks = ref.watch(onboardingProvider);
     final account = ref.watch(accountProvider).value;
+    final apps = [
+      for (final a in ref.watch(shoppingAppOptionsProvider)) (a.id, a.label),
+    ];
+    final wishlist = account?.wishlistVisibility;
 
-    Widget row(
-      String label, {
-      String? value,
-      Widget? trailing,
-      VoidCallback? onTap,
-      bool last = false,
-    }) => SettingsRow(
+    Widget part(StylePart p, String label) => SettingsRow(
       label: label,
-      value: value,
-      trailing: trailing,
-      onTap: onTap,
-      last: last,
+      value: stylePartSummary(p, picks, apps: apps),
+      onTap: () => context.push('/style/${p.name}'),
     );
 
     return ShellPage(
@@ -91,275 +190,144 @@ class SettingsScreen extends ConsumerWidget {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.only(bottom: 24),
+              padding: EdgeInsets.only(
+                bottom: 24 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
-                const _Section('01 · ACCOUNT'),
-                SettingsGroup(
-                  children: [
-                    Tap(
-                      onTap: () => context.go('/me'),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: AppColors.cream.withValues(alpha: 0.12),
-                            ),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Tap(
-                              onTap: () => showProfilePhotoSheet(context, ref),
-                              semanticLabel: 'Change your profile photo',
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  Container(
-                                    width: 48,
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: AppColors.cyan,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    child: ClipOval(
-                                      child: me == null || me.avatar.isEmpty
-                                          ? ColoredBox(
-                                              color: AppColors.elevated,
-                                            )
-                                          : DripImage(
-                                              me.avatar,
-                                              logicalWidth: 48,
-                                            ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    right: -2,
-                                    bottom: -2,
-                                    child: Container(
-                                      width: 18,
-                                      height: 18,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.cyan,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: AppColors.surface,
-                                          width: 2,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.edit_rounded,
-                                        size: 9,
-                                        color: AppColors.base,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    me?.name ?? '',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppText.display(14),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'DRIP BETA MEMBER',
-                                    style: AppText.mono(
-                                      11,
-                                      color: AppColors.cyan,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    row(
-                      'Profile Photo',
-                      value: account?.photoUrl == null ? 'Google photo' : 'Set',
-                      onTap: () => showProfilePhotoSheet(context, ref),
-                    ),
-                    row(
-                      'Name',
-                      value: me?.name ?? '',
-                      onTap: () => showDisplayNameSheet(context, ref),
-                    ),
-                    row(
-                      'Username',
-                      value: me == null ? '' : '@${me.handle}',
-                      onTap: () => showUsernameSheet(context, ref),
-                    ),
-                    row(
-                      'Email',
-                      value: email ?? '',
-                      onTap: () => showDripToast(
-                        context,
-                        'Your email comes from your Google account',
-                      ),
-                    ),
-                    row('Signed in with', value: 'Google', last: true),
-                  ],
+                _Me(
+                  name: me?.name ?? '',
+                  handle: me == null ? '' : '@${me.handle}',
+                  avatar: me?.avatar ?? '',
+                  onTap: () => context.go('/me'),
+                  onPhoto: () => showProfilePhotoSheet(context, ref),
                 ),
-                const _Section('02 · YOUR STYLE'),
+                const SizedBox(height: 16),
+                _PlanRow(account: account),
+                const _Section('How you dress'),
                 SettingsGroup(
                   children: [
-                    row(
-                      'Style, colours & more',
-                      value: _styleSummary(picks),
+                    SettingsRow(
+                      label: 'Your style',
+                      value: stylePartSummary(StylePart.style, picks),
                       onTap: () => context.push('/me/style'),
                     ),
-                    row(
-                      'My selfies',
-                      value: 'On this phone',
+                    part(StylePart.sizes, 'Sizes'),
+                    part(StylePart.brands, 'Brands'),
+                    SettingsRow(
+                      label: 'Shopping apps',
+                      value: stylePartSummary(
+                        StylePart.apps,
+                        picks,
+                        apps: apps,
+                      ),
+                      last: true,
+                      onTap: () => context.push('/style/apps'),
+                    ),
+                  ],
+                ),
+                const _Section('Photos of you'),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      label: 'My photos and model',
+                      value: switch (account?.model.status) {
+                        'ready' => 'Ready',
+                        'building' => 'Being made',
+                        'failed' => 'Needs a new photo',
+                        'none' => 'None yet',
+                        _ => null,
+                      },
+                      onTap: () => context.push('/me/model'),
+                    ),
+                    SettingsRow(
+                      label: 'Selfies on this phone',
                       last: true,
                       onTap: () => context.push('/selfies'),
                     ),
                   ],
                 ),
-                if (account?.isAdmin ?? false) ...[
-                  const _Section('ADMIN'),
-                  SettingsGroup(
-                    children: [
-                      row(
-                        'Review imported pieces',
-                        last: true,
-                        onTap: () => context.push('/admin/review'),
-                      ),
-                    ],
-                  ),
-                ],
-                const _Section('03 · PRIVACY'),
+                const _Section('Who sees what'),
                 SettingsGroup(
                   children: [
-                    row(
-                      'Private Account',
-                      trailing: DripSwitch(
-                        value: s.privateAccount,
-                        onChanged: (_) =>
-                            showAfterBeta(context, 'Private accounts'),
-                      ),
+                    SettingsRow(
+                      label: 'My wishlist',
+                      value: _audiences
+                          .where((a) => a.$1 == wishlist)
+                          .firstOrNull
+                          ?.$2,
+                      onTap: account == null
+                          ? null
+                          : () => _wishlist(context, ref, wishlist!),
                     ),
-                    row(
-                      'Who Can Interact',
-                      value: s.whoCanInteract.label,
-                      onTap: () =>
-                          showAfterBeta(context, 'Interaction controls'),
+                    SettingsRow(
+                      label: 'Private account',
+                      note: 'Only followers you accept see your fits.',
+                      checked: account?.isPrivate ?? false,
+                      onTap: account == null
+                          ? null
+                          : () => _patch(
+                              context,
+                              ref,
+                              () => ref
+                                  .read(accountRepositoryProvider)
+                                  .updateProfile(isPrivate: !account.isPrivate),
+                            ),
                     ),
-                    row(
-                      'OOTD Visibility',
-                      value: s.ootdVisibility.label,
+                    SettingsRow(
+                      label: 'Privacy policy',
                       last: true,
-                      onTap: () => showAfterBeta(context, 'OOTD visibility'),
+                      onTap: () => context.push('/privacy'),
                     ),
                   ],
                 ),
-                const _Section('04 · APPEARANCE'),
-                SettingsGroup(
-                  children: [
-                    row(
-                      'Themes',
-                      value: s.skin.label,
-                      onTap: () => context.push('/themes'),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(12, 4, 12, 12),
-                      child: ThemeBar(),
-                    ),
-                    row(
-                      'Match App Icon to Theme',
-                      trailing: DripSwitch(
-                        value: s.matchAppIcon,
-                        onChanged: notifier.setMatchAppIcon,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Text(
-                        'Your home-screen icon updates the next time you leave the app.',
-                        style: AppText.manrope(11, color: AppColors.muted),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'SKIN COLOR DNA',
-                            style: AppText.mono(11, color: AppColors.muted),
-                          ),
-                          _Swatches(skin: s.skin, size: 16),
-                        ],
-                      ),
-                    ),
-                  ],
+                const _Section('Look'),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: ThemeBar(),
                 ),
-                const _Section('05 · NOTIFICATIONS & DEV'),
                 SettingsGroup(
                   children: [
-                    row(
-                      'Push Notifications',
-                      trailing: DripSwitch(
-                        value: s.pushNotifications,
-                        onChanged: notifier.setPush,
-                      ),
-                    ),
-                    row(
-                      'Style Match Alerts',
-                      trailing: DripSwitch(
-                        value: s.styleMatchAlerts,
-                        onChanged: notifier.setStyleAlerts,
-                      ),
-                    ),
-                    row(
-                      'Connected Accounts',
-                      value: 'After beta',
+                    SettingsRow(
+                      label: 'Match the app icon',
+                      note:
+                          'Your home-screen icon changes the next time you '
+                          'leave Drip.',
                       last: true,
-                      onTap: () => showAfterBeta(context, 'Connected accounts'),
+                      checked: s.matchAppIcon,
+                      onTap: () => notifier.setMatchAppIcon(!s.matchAppIcon),
                     ),
                   ],
                 ),
-                const _Section('06 · INFO'),
+                const _Section('Account'),
                 SettingsGroup(
                   children: [
-                    row(
-                      'About DRIP',
-                      value: 'v1.0.77',
-                      onTap: () {
-                        showDripSheet<void>(
-                          context,
-                          builder: (_) => SheetContent(
-                            title: 'ABOUT DRIP',
-                            subtitle: 'v1.0.77 · ESTD 2077',
-                            children: [
-                              Text(
-                                'Drip is the outfit-of-the-day network: scroll editorial looks, save them to your vault, build fits in the Studio and let Taylor style you for any occasion.',
-                                style: AppText.manrope(
-                                  13,
-                                  color: AppColors.muted,
-                                  lineHeight: 19,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                    SettingsRow(
+                      label: 'Name',
+                      value: me?.name ?? '',
+                      onTap: () => showDisplayNameSheet(context, ref),
                     ),
-                    row(
-                      'Show Tips Again',
+                    SettingsRow(
+                      label: 'Username',
+                      value: me == null ? '' : '@${me.handle}',
+                      onTap: () => showUsernameSheet(context, ref),
+                    ),
+                    SettingsRow(
+                      label: 'Google account',
+                      value: email ?? '',
+                      last: true,
+                    ),
+                  ],
+                ),
+                const _Section('Help'),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      label: 'Report a problem',
+                      onTap: () => showReportBug(context, screen: 'settings'),
+                    ),
+                    SettingsRow(
+                      label: 'Show the tips again',
+                      last: !(account?.isAdmin ?? false),
                       onTap: () async {
                         await ref.read(hintsProvider.notifier).reset();
                         if (context.mounted) {
@@ -370,49 +338,27 @@ class SettingsScreen extends ConsumerWidget {
                         }
                       },
                     ),
-                    row(
-                      'Privacy Policy',
-                      last: true,
-                      onTap: () => context.push('/privacy'),
-                    ),
+                    if (account?.isAdmin ?? false)
+                      SettingsRow(
+                        label: 'Review imported pieces',
+                        last: true,
+                        onTap: () => context.push('/admin/review'),
+                      ),
                   ],
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-                  child: AppButton(
-                    label: 'LOG OUT OF DRIP',
-                    style: AppButtonStyle.danger,
-                    height: 52,
-                    onPressed: () async {
-                      final ok = await showDripConfirm(
-                        context,
-                        title: 'LOG OUT?',
-                        message: 'You\'ll need to sign in again to see your feed and wardrobe.',
-                        confirmLabel: 'LOG OUT',
-                        destructive: true,
-                      );
-                      if (!ok) return;
-                      await ref.read(sessionProvider.notifier).logout();
-                      resetAppState(ref);
-                      if (context.mounted) context.go('/welcome');
-                    },
+                  padding: const EdgeInsets.fromLTRB(16, 28, 16, 4),
+                  child: BigButton(
+                    'Log out',
+                    quiet: true,
+                    onPressed: () => _logout(context, ref),
                   ),
                 ),
                 Center(
-                  child: Tap(
+                  child: TextAction(
+                    'Delete my account',
+                    color: AppColors.red,
                     onTap: () => _deleteAccount(context, ref),
-                    semanticLabel: 'Delete your account',
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        'DELETE ACCOUNT',
-                        style: AppText.mono(
-                          10,
-                          color: AppColors.red,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ),
                   ),
                 ),
               ],
@@ -424,16 +370,155 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// "Y2K, Streetwear +1": what the user's style is, at a glance.
-String _styleSummary(OnboardingState picks) {
-  final eras = [
-    for (final e in OnboardingData.eras)
-      if (picks.moodIds.contains(e.id)) e.label,
-  ];
-  if (eras.isEmpty) return 'Not set';
-  return eras.length <= 2
-      ? eras.join(', ')
-      : '${eras.take(2).join(', ')} +${eras.length - 2}';
+/// Who's signed in: tap through to the profile, or the photo to change it.
+class _Me extends StatelessWidget {
+  const _Me({
+    required this.name,
+    required this.handle,
+    required this.avatar,
+    required this.onTap,
+    required this.onPhoto,
+  });
+  final String name;
+  final String handle;
+  final String avatar;
+  final VoidCallback onTap;
+  final VoidCallback onPhoto;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+    child: Row(
+      children: [
+        Tap(
+          onTap: onPhoto,
+          semanticLabel: 'Change your profile photo',
+          child: SizedBox(
+            width: 68,
+            height: 68,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ClipOval(
+                  child: avatar.isEmpty
+                      ? ColoredBox(color: AppColors.elevated)
+                      : DripImage(avatar, logicalWidth: 68),
+                ),
+                Align(
+                  alignment: Alignment.bottomRight,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: const BoxDecoration(
+                      color: AppColors.cream,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.edit_rounded,
+                      size: 13,
+                      color: AppColors.base,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Tap(
+            onTap: onTap,
+            semanticLabel: '$name, $handle. Open your profile',
+            child: ExcludeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.display(20),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    handle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.manrope(15, color: AppColors.muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The plan and what's left of it this month.
+class _PlanRow extends StatelessWidget {
+  const _PlanRow({required this.account});
+  final Account? account;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = account?.tryOns;
+    final left = a?.remaining;
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: LabelledTap(
+        onTap: () => context.push('/plans'),
+        semanticLabel:
+            'Your plan, ${account?.planName ?? 'Drip'}'
+            '${left == null ? '' : '. $left try-ons left this month'}',
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+          decoration: BoxDecoration(
+            color: p.accent,
+            borderRadius: BorderRadius.circular(
+              (20 * p.roundness).clamp(6, 30),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      switch (left) {
+                        null => 'Your plan',
+                        0 => 'No try-ons left',
+                        1 => '1 try-on left',
+                        _ => '$left try-ons left',
+                      },
+                      style: AppText.manrope(
+                        18,
+                        weight: FontWeight.w800,
+                        color: p.onAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'You’re on the ${account?.planName ?? 'Drip'} plan',
+                      style: AppText.manrope(
+                        14,
+                        weight: FontWeight.w600,
+                        color: p.onAccent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: p.onAccent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Section extends StatelessWidget {
@@ -442,8 +527,11 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
-    child: SectionLabel(text),
+    padding: const EdgeInsets.fromLTRB(20, 28, 20, 10),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: AppText.manrope(17, weight: FontWeight.w800)),
+    ),
   );
 }
 
@@ -461,7 +549,6 @@ class SettingsGroup extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(20 * context.palette.roundness),
-        border: Border.all(color: AppColors.cream.withValues(alpha: 0.08)),
       ),
       child: Column(children: children),
     );
@@ -474,19 +561,26 @@ class SettingsRow extends StatelessWidget {
     super.key,
     required this.label,
     this.value,
-    this.trailing,
+    this.checked,
     this.onTap,
     this.last = false,
+    this.note,
   });
   final String label;
   final String? value;
-  final Widget? trailing;
+
+  /// A line under the label, when it needs explaining.
+  final String? note;
+
+  /// Set for an on/off setting: the row shows a switch, and a tap anywhere on
+  /// it flips it.
+  final bool? checked;
   final VoidCallback? onTap;
   final bool last;
 
   @override
   Widget build(BuildContext context) {
-    return Tap(
+    final row = Tap(
       onTap: onTap,
       scale: 1,
       child: Container(
@@ -505,23 +599,62 @@ class SettingsRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                label,
-                style: AppText.manrope(14, weight: FontWeight.w500),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final name = Text(
+                    label,
+                    style: AppText.manrope(15, weight: FontWeight.w600),
+                  );
+                  final small = AppText.manrope(
+                    14,
+                    color: AppColors.muted,
+                    lineHeight: 19,
+                  );
+                  // Side by side, or the value under the name when the
+                  // user's text is large.
+                  if (value == null ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        name,
+                        if (note ?? value case final line?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2, right: 12),
+                            child: Text(line, style: small),
+                          ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth * 0.64,
+                        ),
+                        child: name,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          value!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: small,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
-            if (value != null) ...[
-              Flexible(
-                child: Text(
-                  value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.mono(12, color: AppColors.muted),
+            if (checked != null)
+              ExcludeSemantics(
+                child: IgnorePointer(
+                  child: DripSwitch(value: checked!, onChanged: (_) {}),
                 ),
-              ),
-            ],
-            if (trailing != null)
-              trailing!
+              )
             else if (onTap != null) ...[
               const SizedBox(width: 6),
               const Icon(
@@ -534,38 +667,10 @@ class SettingsRow extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _Swatches extends StatelessWidget {
-  const _Swatches({required this.skin, required this.size});
-  final DripSkin skin;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = [
-      AppColors.base,
-      AppColors.surface,
-      skin.accent,
-      skin.secondary,
-      AppColors.cream,
-    ];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, c) in colors.indexed)
-          Container(
-            width: size,
-            height: size,
-            margin: EdgeInsets.only(left: i == 0 ? 0 : 6),
-            decoration: BoxDecoration(
-              color: c,
-              shape: BoxShape.circle,
-              border: i == 0 ? Border.all(color: AppColors.elevated) : null,
-            ),
-          ),
-      ],
-    );
+    return checked == null
+        ? row
+        : MergeSemantics(
+            child: Semantics(toggled: checked, child: row),
+          );
   }
 }

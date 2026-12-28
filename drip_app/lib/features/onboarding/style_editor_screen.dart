@@ -5,72 +5,115 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/motion.dart';
+import '../../core/platform/shop_link.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/widgets/app_button.dart';
 import '../../core/widgets/overlays.dart';
 import '../../core/widgets/top_bar.dart';
 import '../../routing/main_shell.dart';
 import '../home/feed_controller.dart';
+import '../home/occasions.dart';
 import '../session/session_controller.dart';
 import '../settings/settings_screen.dart';
-import 'onboarding_steps.dart';
-import 'onboarding_ticket.dart';
+import 'onboarding_data.dart';
+import 'onboarding_widgets.dart';
+import 'question_steps.dart';
+import 'taste.dart';
 
-/// The parts of a user's style that onboarding asks about, editable later.
+/// The parts of a user's style, editable any time: the questions onboarding
+/// asks, plus what they already own.
 enum StylePart {
-  dressFor('Dress me for', 'Dress me for', 'Whose fits lead your Scroll.'),
-  eras('Eras', 'Your vibe', 'Every era you’d actually wear.'),
-  colours('Colours', 'Colour theory', 'Tap every colour you wear.'),
-  occasions('Occasions', 'Dressing for', 'Where the fit needs to show up.'),
-  labels('Labels', 'Labels', 'The labels you wear.'),
-  fit('Fit & budget', 'Fit & budget', 'How you wear it, what you spend.'),
-  pieces('Pieces', 'Your pieces', 'What’s already in your closet.'),
-  accessories('Accessories', 'Accessories', 'The ones you actually wear.');
+  who('Dress me for', 'Whose clothes lead your feed.'),
+  style('Style', 'Tap everything you’d actually wear out.'),
+  colours('Colours', 'Tap to love it. Tap again to ban it for good.'),
+  occasions('Occasions', 'What you get dressed for most.'),
+  brands('Brands', 'Fits with these come up first.'),
+  spend('Budget', 'What you’re usually fine paying for one piece.'),
+  apps(
+    'Shopping apps',
+    'Fits you can buy there come up more, and pieces open in the store’s app '
+        'when you have it.',
+  ),
+  sizes(
+    'Sizes',
+    'How it sits shapes your feed. The sizes shape your model when you try '
+        'things on.',
+  ),
+  skin('Skin tone', 'For colour theory: the shades that light you up.'),
+  closet('Your closet', 'What you already own, so the feed builds on it.');
 
-  const StylePart(this.label, this.title, this.subtitle);
+  const StylePart(this.label, this.body);
   final String label;
-  final String title;
-  final String subtitle;
+  final String body;
 }
 
-/// Settings → Your style: the user's Drip ticket, live, with every part of it
-/// one tap from being changed. The same picks onboarding made (one source of
-/// truth, `onboardingProvider`), saved to the account.
+/// What's saved for [part], in a few words.
+String stylePartSummary(
+  StylePart part,
+  OnboardingState p, {
+  List<(String, String)> apps = const [],
+}) {
+  String or(Iterable<String> items, [String none = 'Not set']) =>
+      items.isEmpty ? none : listed(items.toList());
+  String words(Iterable<String> items) => capitalised(or(midSentence(items)));
+  return switch (part) {
+    StylePart.who => switch (p.gender) {
+      'male' => 'Men’s',
+      'female' => 'Women’s',
+      'unspecified' => 'Both',
+      _ => 'Not set',
+    },
+    StylePart.style => words(OnboardingData.styleLabels(p.moodIds, p.genres)),
+    StylePart.colours => words([
+      for (final c in OnboardingData.colours)
+        if (p.paletteIds.contains(c.id)) c.name,
+      for (final c in p.customColours)
+        if (p.paletteIds.contains(c.id)) c.name,
+    ]),
+    StylePart.occasions => words([
+      for (final o in Occasions.all)
+        if (p.occasions.contains(o.id)) o.label,
+    ]),
+    StylePart.brands => or(p.brands),
+    StylePart.spend =>
+      !p.budgetSet
+          ? 'Not set'
+          : p.budget >= OnboardingData.budgetMax
+          ? 'No limit'
+          : 'Around ₹${_thousands(p.budget)}',
+    StylePart.apps => or([
+      for (final (id, label) in apps)
+        if (p.shoppingApps.contains(id)) label,
+    ]),
+    StylePart.sizes => switch ([
+      ?p.sizes.top,
+      if (p.sizes.waistIn != null) '${p.sizes.waistIn} in',
+      if (p.sizes.shoe != null) 'UK ${p.sizes.shoe}',
+    ]) {
+      [] => 'Not set',
+      final s => s.join(', '),
+    },
+    StylePart.skin => p.skinTone == null ? 'Not set' : 'Set',
+    StylePart.closet => or([...p.clothes, ...p.accessories]),
+  };
+}
+
+String _thousands(int n) =>
+    '$n'.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+
+/// Settings → Your style: everything Drip dresses you by, each a tap from
+/// being changed. The same picks onboarding made (one source of truth,
+/// `onboardingProvider`), saved to the account.
 class StyleScreen extends ConsumerWidget {
   const StyleScreen({super.key});
-
-  static String _list(Iterable<String> items, {String none = 'None yet'}) {
-    final l = items.toList();
-    if (l.isEmpty) return none;
-    return l.length <= 2
-        ? l.join(', ')
-        : '${l.take(2).join(', ')} +${l.length - 2}';
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final picks = ref.watch(onboardingProvider);
-    final info = TicketInfo(picks);
-    String value(StylePart p) => switch (p) {
-      StylePart.dressFor => switch (picks.gender) {
-        'male' => 'Male',
-        'female' => 'Female',
-        'unspecified' => 'Prefer not to say',
-        _ => 'Not set',
-      },
-      StylePart.occasions => _list(info.occasionLabels),
-      StylePart.eras => _list(info.eraLabels, none: 'Not set'),
-      StylePart.colours => _list(
-        info.colours.map((c) => c.$2),
-        none: 'Not set',
-      ),
-      StylePart.pieces => _list(picks.clothes),
-      StylePart.accessories => _list(picks.accessories),
-      StylePart.labels => _list(info.brandLabels),
-      StylePart.fit => '${info.fit.label}, ${info.budget}',
-    };
-
+    final apps = [
+      for (final a in ref.watch(shoppingAppOptionsProvider)) (a.id, a.label),
+    ];
+    final line = tasteLine(picks);
     return ShellPage(
       child: Column(
         children: [
@@ -79,20 +122,21 @@ class StyleScreen extends ConsumerWidget {
             child: ListView(
               padding: EdgeInsets.fromLTRB(
                 0,
-                8,
+                12,
                 0,
                 24 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
                   child: Text(
-                    'What your Scroll and Taylor are tuned to. Change '
-                    'anything, any time.',
+                    line == null
+                        ? 'Tell Drip how you dress and your feed follows.'
+                        : '$line.',
                     style: AppText.manrope(
-                      14,
-                      color: AppColors.muted,
-                      lineHeight: 20,
+                      20,
+                      weight: FontWeight.w800,
+                      lineHeight: 27,
                     ),
                   ),
                 ),
@@ -101,20 +145,11 @@ class StyleScreen extends ConsumerWidget {
                     for (final p in StylePart.values)
                       SettingsRow(
                         label: p.label,
-                        value: value(p),
+                        value: stylePartSummary(p, picks, apps: apps),
                         last: p == StylePart.values.last,
                         onTap: () => context.push('/style/${p.name}'),
                       ),
                   ],
-                ),
-                // The ticket these picks print, live: edits show up here.
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 26, 20, 12),
-                  child: SectionLabel('YOUR TICKET'),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: DripTicket(info: info),
                 ),
               ],
             ),
@@ -126,7 +161,7 @@ class StyleScreen extends ConsumerWidget {
 }
 
 /// One part of the style, edited with the very controls onboarding uses.
-/// Nothing reaches the account until SAVE; leaving with changes asks first,
+/// Nothing reaches the account until Save; leaving with changes asks first,
 /// and discarding puts every pick back as it was.
 class StylePartScreen extends ConsumerStatefulWidget {
   const StylePartScreen({super.key, required this.part});
@@ -140,17 +175,14 @@ class _StylePartScreenState extends ConsumerState<StylePartScreen> {
   late final OnboardingState _before = ref.read(onboardingProvider);
   bool _saving = false;
 
-  bool get _dirty =>
-      jsonEncode(ref.read(onboardingProvider).toPrefs()) !=
-      jsonEncode(_before.toPrefs());
+  static String _all(OnboardingState s) =>
+      jsonEncode([s.toPrefs(), s.skinTone]);
 
-  /// What's missing before this part can be saved (eras and colours need
-  /// one pick, as in onboarding), or null.
-  String? _missing(OnboardingState p) => switch (widget.part) {
-    StylePart.eras when p.moodIds.isEmpty => 'PICK AN ERA TO SAVE',
-    StylePart.colours when p.paletteIds.isEmpty => 'PICK A COLOUR TO SAVE',
-    _ => null,
-  };
+  bool get _dirty => _all(ref.read(onboardingProvider)) != _all(_before);
+
+  /// The feed can't do without a style: one pick at least.
+  bool _missing(OnboardingState p) =>
+      widget.part == StylePart.style && p.styleTags.isEmpty;
 
   Future<void> _leave() async {
     if (_saving) return;
@@ -158,11 +190,13 @@ class _StylePartScreenState extends ConsumerState<StylePartScreen> {
       final discard = await showDripConfirm(
         context,
         title: 'DISCARD CHANGES?',
-        message: 'Your ${widget.part.label.toLowerCase()} stay as they were.',
+        message: 'This goes back to how it was.',
         confirmLabel: 'DISCARD',
       );
       if (!discard || !mounted) return;
-      await ref.read(onboardingProvider.notifier).restore(_before.toPrefs());
+      await ref
+          .read(onboardingProvider.notifier)
+          .restore(_before.toPrefs(), skinTone: _before.skinTone);
     }
     if (mounted) context.pop();
   }
@@ -179,29 +213,29 @@ class _StylePartScreenState extends ConsumerState<StylePartScreen> {
       // The Scroll ranks on these: start it fresh.
       ref.invalidate(scrollFeedProvider);
       if (!mounted) return;
-      showDripToast(context, 'Saved. Your feed is retuning');
+      showDripToast(context, 'Saved. Your feed is catching up');
       context.pop();
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
       showDripToast(
         context,
-        "Couldn't save. Check your connection and try again",
+        'Couldn’t save. Check your connection and try again',
       );
     }
   }
 
   Widget _body() => switch (widget.part) {
-    StylePart.dressFor => DressForStep(
-      onPick: ref.read(onboardingProvider.notifier).setGender,
-    ),
+    StylePart.who => const WhoStep(),
+    StylePart.style => const StyleStep(),
+    StylePart.colours => const ColoursStep(),
     StylePart.occasions => const OccasionsStep(),
-    StylePart.eras => ErasStep(onGlow: (_) {}),
-    StylePart.colours => ColoursStep(onGlow: (_) {}),
-    StylePart.pieces => const ClothesStep(),
-    StylePart.accessories => const AccessoriesStep(),
-    StylePart.labels => const BrandsStep(),
-    StylePart.fit => const FitStep(),
+    StylePart.brands => const BrandsStep(),
+    StylePart.spend => const SpendStep(),
+    StylePart.apps => const AppsStep(),
+    StylePart.sizes => const SizesStep(),
+    StylePart.skin => const SkinStep(),
+    StylePart.closet => const ClosetStep(),
   };
 
   @override
@@ -218,38 +252,46 @@ class _StylePartScreenState extends ConsumerState<StylePartScreen> {
         backgroundColor: AppColors.base,
         body: SafeArea(
           bottom: false,
-          child: Column(
-            children: [
-              DripTopBar(
-                title: widget.part.title.toUpperCase(),
-                leading: BackGlyph(onTap: _leave),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-                  children: [
-                    Text(
-                      widget.part.subtitle,
-                      style: AppText.manrope(
-                        15,
-                        weight: FontWeight.w800,
-                        lineHeight: 20,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                children: [
+                  DripTopBar(
+                    title: widget.part.label.toUpperCase(),
+                    leading: BackGlyph(onTap: _leave),
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            widget.part.body,
+                            style: AppText.manrope(
+                              15,
+                              color: AppColors.muted,
+                              lineHeight: 21,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          _body(),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    _body(),
-                  ],
-                ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(20, 8, 20, bottom + 16),
+                    child: BigButton(
+                      missing ? 'Pick at least one' : 'Save',
+                      loading: _saving,
+                      onPressed: missing ? null : _save,
+                    ),
+                  ),
+                ],
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(24, 8, 24, bottom + 16),
-                child: AppButton(
-                  label: missing ?? 'SAVE',
-                  loading: _saving,
-                  onPressed: missing == null ? _save : null,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -257,6 +299,6 @@ class _StylePartScreenState extends ConsumerState<StylePartScreen> {
   }
 }
 
-/// `/style/eras` → [StylePart.eras]; anything unknown → null.
+/// `/style/colours` → [StylePart.colours]; anything unknown → null.
 StylePart? stylePartFrom(String? name) =>
     StylePart.values.where((p) => p.name == name).firstOrNull;

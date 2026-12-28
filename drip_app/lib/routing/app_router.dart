@@ -10,9 +10,7 @@ import '../core/motion.dart';
 import '../features/discover/discover_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/home/ootd_viewer_screen.dart';
-import '../data/providers.dart';
 import '../features/onboarding/onboarding_flow.dart';
-import '../features/onboarding/ready_screen.dart';
 import '../features/onboarding/style_editor_screen.dart';
 import '../features/scroll/fashion_scroll_screen.dart';
 import '../features/outfits/outfit_detail_screen.dart';
@@ -27,6 +25,8 @@ import '../features/search/search_results_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/session/session_controller.dart';
 import '../features/admin/review_screen.dart';
+import '../features/settings/my_model_screen.dart';
+import '../features/settings/plans_screen.dart';
 import '../features/settings/privacy_policy_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/theme_picker_screen.dart';
@@ -50,8 +50,12 @@ abstract final class Routes {
   static const signIn = '/signin';
   static const home = '/home';
 
-  /// First-run close of onboarding ("your Drip is ready").
-  static const ready = '/ready';
+  /// Signed in: the rest of onboarding for a new account, straight through to
+  /// Home for a returning one.
+  static const start = '/start';
+
+  /// Readable before signing in, so it's outside the bottom-nav shell.
+  static const privacy = '/privacy';
 }
 
 /// Page with the app's standard transition: a short fade + rise, on the
@@ -188,14 +192,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       final signedIn = ref.read(sessionProvider).signedIn;
       final loc = state.matchedLocation;
       final public =
-          loc == Routes.splash || loc == Routes.welcome || loc == Routes.signIn;
+          loc == Routes.splash ||
+          loc == Routes.welcome ||
+          loc == Routes.signIn ||
+          loc == Routes.privacy;
       if (!signedIn && !public) return Routes.welcome;
-      // The session just arrived (back from Google): into the app, by way
-      // of the one-time "ready" moment if onboarding was just finished here.
+      // The session just arrived (back from Google): `/start` finds out
+      // whether this is a new account or a returning one.
       if (signedIn && (loc == Routes.welcome || loc == Routes.signIn)) {
-        return ref.read(localStoreProvider).firstRunPending
-            ? Routes.ready
-            : Routes.home;
+        return Routes.start;
       }
       return null;
     },
@@ -203,12 +208,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       _page(Routes.splash, (_) => const SplashScreen(), fade: true),
       _page(Routes.welcome, (_) => const OnboardingFlow(), fade: true),
       _page(Routes.signIn, (_) => const SignInScreen()),
-      _page(Routes.ready, (_) => const ReadyScreen(), fade: true),
+      _page(Routes.start, (_) => const StartScreen(), fade: true),
+      _page(Routes.privacy, (_) => const PrivacyPolicyScreen()),
       // Editing one part of the user's style (full screen, its own SAVE).
       _page(
         '/style/:part',
         (s) => StylePartScreen(
-          part: stylePartFrom(s.pathParameters['part']) ?? StylePart.eras,
+          part: stylePartFrom(s.pathParameters['part']) ?? StylePart.style,
         ),
       ),
 
@@ -288,6 +294,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _page('/me/colour-theory', (_) => const ColourTheoryProfileScreen()),
           _page('/me/style', (_) => const StyleScreen()),
+          _page('/me/model', (_) => const MyModelScreen()),
+          _page('/plans', (_) => const PlansScreen()),
           _page(
             '/u/:handle',
             (s) => PublicProfileScreen(handle: s.pathParameters['handle']!),
@@ -296,7 +304,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           _page('/following', (_) => const FollowingScreen()),
           _page('/activity', (_) => const ActivityScreen()),
           _page('/settings', (_) => const SettingsScreen()),
-          _page('/privacy', (_) => const PrivacyPolicyScreen()),
           _page('/admin/review', (_) => const ReviewScreen()),
           _page('/photoshoot', (_) => const PhotoshootScreen()),
           _page('/photoshoot/result', (_) => const PhotoshootResultScreen()),

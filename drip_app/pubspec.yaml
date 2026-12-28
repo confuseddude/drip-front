@@ -36,6 +36,7 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
 
+  fake_async: any
 flutter:
   uses-material-design: true
 
@@ -49,6 +50,8 @@ flutter:
     - assets/brands/
     # Occasion photos (Unsplash, free licence; credits in occasions.dart).
     - assets/occasions/
+    # Onboarding photos (Pexels; credits in assets/onboarding/CREDITS.md).
+    - assets/onboarding/
 
   fonts:
     - family: DM Mono

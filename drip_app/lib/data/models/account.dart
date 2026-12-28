@@ -3,7 +3,8 @@ import 'tryon.dart';
 /// The caller's backend profile (`GET /me`): onboarding picks, Gen credits,
 /// and the public profile the user sets (username, display name, profile
 /// photo). Until they set one, the profile falls back to the Google account
-/// (`AuthUser`). Selfies are not here: they stay on the device
+/// (`AuthUser`). Photos given for try-ons are private to the user and shown
+/// through [model]; Selfie Coordinator shots stay on the device
 /// (`LocalSelfie`).
 class Account {
   const Account({
@@ -24,6 +25,7 @@ class Account {
     this.genConsentAt,
     this.model = const UserModel(),
     this.wishlistVisibility = 'followers',
+    this.isPrivate = false,
     this.bio,
     this.score = 0,
     this.rank,
@@ -59,7 +61,12 @@ class Account {
   final TryOnAllowance? tryOns;
   final DateTime? genConsentAt;
   final UserModel model;
+
+  /// Who sees their wishlist: `everyone | followers | private`.
   final String wishlistVisibility;
+
+  /// Only accepted followers see their fits.
+  final bool isPrivate;
   final String? bio;
   final num score;
   final int? rank;
@@ -78,6 +85,8 @@ class Account {
     String? username,
     String? displayName,
     String? photoUrl,
+    String? wishlistVisibility,
+    bool? isPrivate,
     bool clearPhoto = false,
   }) => Account(
     id: id,
@@ -96,7 +105,8 @@ class Account {
     tryOns: tryOns,
     genConsentAt: genConsentAt,
     model: model,
-    wishlistVisibility: wishlistVisibility,
+    wishlistVisibility: wishlistVisibility ?? this.wishlistVisibility,
+    isPrivate: isPrivate ?? this.isPrivate,
     bio: bio,
     score: score,
     rank: rank,
@@ -132,6 +142,7 @@ class Account {
       genConsentAt: DateTime.tryParse(json['genConsentAt'] as String? ?? ''),
       model: UserModel.fromJson(json['model']),
       wishlistVisibility: json['wishlistVisibility'] as String? ?? 'followers',
+      isPrivate: json['isPrivate'] as bool? ?? false,
       bio: json['bio'] as String?,
       score: json['score'] as num? ?? 0,
       rank: (json['rank'] as num?)?.toInt(),
