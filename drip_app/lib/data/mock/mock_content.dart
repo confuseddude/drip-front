@@ -902,8 +902,8 @@ abstract final class MockContent {
 
   static String get builderModel => _img('builder_model');
   static String get studioHero => _img('studio_hero');
-  static String get taylorAvatar => _img('avatar_taylor_ai');
-  static String get taylorAvatarSmall => _img('avatar_taylor_ai_small');
+  static String get taylorAvatar => 'assets/images/taylor.webp';
+  static String get taylorAvatarSmall => 'assets/images/taylor.webp';
   static String get taylorBanner => _img('taylor_result_banner');
   static String get taylorOvercoat => _img('piece_cyber_overcoat');
 

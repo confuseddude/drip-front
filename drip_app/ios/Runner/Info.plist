@@ -4,6 +4,8 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Drip uses the camera to guide you to a better selfie and to add wardrobe photos.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Drip saves the pictures you make to your photos when you ask it to.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Drip lets you choose a photo from your library for your selfie and wardrobe.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

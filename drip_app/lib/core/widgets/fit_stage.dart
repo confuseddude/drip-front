@@ -1,0 +1,188 @@
+import 'package:flutter/material.dart';
+
+import '../../data/models/outfit.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import 'drip_image.dart';
+
+/// The ground a fit stands on. Fits used to bring their own pastel ground
+/// with them, which glared in a dark app; now the theme sets the room and the
+/// clothes are the brightest thing in it.
+@immutable
+class StageTone {
+  const StageTone({
+    required this.ground,
+    required this.lift,
+    required this.ink,
+  });
+
+  /// The room.
+  final Color ground;
+
+  /// The same, a little lighter: a soft light behind the clothes, so a black
+  /// tee still has an edge.
+  final Color lift;
+
+  /// Text on it.
+  final Color ink;
+
+  /// Paper themes (Vault Cream, Oxblood Linen) get a paper room; every other
+  /// theme a dark one. [night] keeps it dark whatever the theme, for the
+  /// Scroll.
+  static StageTone of(DripPalette p, {int? tint, bool night = false}) {
+    if (!night && p.clarity <= 0.2) {
+      final paper = Color.lerp(AppColors.cream, p.wash, 0.16)!;
+      return StageTone(
+        ground: paper,
+        lift: Color.lerp(paper, const Color(0xFFF6EFDD), 0.45)!,
+        ink: const Color(0xFF1B1712),
+      );
+    }
+    // The theme's own colour, turned low, with a breath of the fit's.
+    var room = Color.lerp(p.ground, p.wash, night ? 0.2 : 0.3)!;
+    if (tint != null) {
+      final h = HSLColor.fromColor(Color(tint));
+      final hue = h
+          .withSaturation((h.saturation * 0.45).clamp(0, 0.4))
+          .withLightness(0.2)
+          .toColor();
+      room = Color.lerp(room, hue, 0.35)!;
+    }
+    return StageTone(
+      ground: Color.lerp(p.ground, room, night ? 0.45 : 0.75)!,
+      lift: Color.lerp(room, const Color(0xFFBFC4D2), night ? 0.13 : 0.12)!,
+      ink: AppColors.cream,
+    );
+  }
+}
+
+/// Paints a [StageTone]: a length of linen in the theme's colour, lit a little
+/// above the middle. One neutral weave is dyed per theme, so every theme has
+/// its own cloth for the price of one small picture.
+class StageGround extends StatelessWidget {
+  const StageGround({super.key, required this.tone, this.child});
+  final StageTone tone;
+  final Widget? child;
+
+  static const _linen = ResizeImage(
+    AssetImage('assets/images/backdrop_linen.webp'),
+    width: 540,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tone.lift,
+        image: DecorationImage(
+          image: _linen,
+          fit: BoxFit.cover,
+          colorFilter: ColorFilter.mode(tone.lift, BlendMode.modulate),
+        ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(-0.1, -0.25),
+            radius: 0.95,
+            colors: [tone.ground.withValues(alpha: 0), tone.ground],
+            stops: const [0.1, 1],
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// A fit's picture on whatever is behind it: the cut-outs on their own when
+/// the server has them, else the flat-lay as a print, its bright ground
+/// turned down.
+class FitPicture extends StatelessWidget {
+  const FitPicture(
+    this.fit, {
+    super.key,
+    required this.logicalWidth,
+    this.small = false,
+    this.semanticLabel,
+  });
+
+  final Outfit fit;
+
+  /// How wide it's shown (what it's decoded for).
+  final double logicalWidth;
+
+  /// A tile: the small file is plenty.
+  final bool small;
+  final String? semanticLabel;
+
+  /// What it loads first, for precaching.
+  static String source(Outfit fit, {bool small = false}) {
+    final layer = fit.imageLayer;
+    if (fit.isCollage && layer != null && layer.isNotEmpty) return layer;
+    return small ? fit.thumb : fit.image;
+  }
+
+  /// Multiplied over a flat-lay, so a pastel ground sits back.
+  static const _dusk = Color(0xFFCBC6BE);
+
+  @override
+  Widget build(BuildContext context) {
+    final layer = fit.imageLayer;
+    final print = _Print(
+      image: small ? fit.thumb : fit.image,
+      logicalWidth: logicalWidth,
+      semanticLabel: semanticLabel,
+      dim: fit.isCollage,
+    );
+    if (!fit.isCollage || layer == null || layer.isEmpty) return print;
+    return DripImage(
+      layer,
+      fit: BoxFit.contain,
+      logicalWidth: logicalWidth,
+      backdrop: false,
+      semanticLabel: semanticLabel,
+      instead: print,
+    );
+  }
+}
+
+class _Print extends StatelessWidget {
+  const _Print({
+    required this.image,
+    required this.logicalWidth,
+    required this.semanticLabel,
+    required this.dim,
+  });
+  final String image;
+  final double logicalWidth;
+  final String? semanticLabel;
+  final bool dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final picture = DripImage(
+      image,
+      logicalWidth: logicalWidth,
+      backdrop: false,
+      semanticLabel: semanticLabel,
+    );
+    return Center(
+      child: AspectRatio(
+        aspectRatio: 1080 / 1800,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20 * context.palette.roundness),
+          child: dim
+              ? ColorFiltered(
+                  colorFilter: const ColorFilter.mode(
+                    FitPicture._dusk,
+                    BlendMode.multiply,
+                  ),
+                  child: picture,
+                )
+              : picture,
+        ),
+      ),
+    );
+  }
+}

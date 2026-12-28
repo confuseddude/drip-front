@@ -111,6 +111,36 @@ class TryOnJob {
       status != TryOnStatus.queued && status != TryOnStatus.running;
   bool get isReady => status == TryOnStatus.done && outputUrl != null;
 
+  /// Whether this is the picture [r] asks for.
+  bool isFor(TryOnRequest r) =>
+      sceneId == r.sceneId &&
+      (r.fitId != null
+          ? fitId == r.fitId
+          : r.userFitId != null
+          ? userFitId == r.userFitId
+          : r.garmentIds.isNotEmpty &&
+                garmentIds.length == r.garmentIds.length &&
+                garmentIds.toSet().containsAll(r.garmentIds));
+
+  /// The name and picture of what was asked for, until the server has them.
+  TryOnJob describedBy(TryOnRequest r) => _with(r.title, r.image);
+  TryOnJob describedLike(TryOnJob o) => _with(o.title, o.outfitImage);
+
+  TryOnJob _with(String? title, String? image) => TryOnJob(
+    id: id,
+    status: status,
+    kind: kind,
+    sceneId: sceneId,
+    fitId: fitId,
+    userFitId: userFitId,
+    garmentIds: garmentIds,
+    title: this.title ?? title,
+    outfitImage: outfitImage ?? image,
+    outputUrl: outputUrl,
+    createdAt: createdAt,
+    position: position,
+  );
+
   factory TryOnJob.fromJson(Map<String, dynamic> json) => TryOnJob(
     id: '${json['id'] ?? json['jobId']}',
     status: TryOnStatus.parse(json['status']),
