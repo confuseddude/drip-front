@@ -334,6 +334,7 @@ class ChoicePill extends StatelessWidget {
         child: SizedBox(
           height: 48,
           child: Center(
+            widthFactor: 1,
             child: AnimatedContainer(
               duration: Motion.dur(context, Motion.quick),
               constraints: const BoxConstraints(minHeight: 38),

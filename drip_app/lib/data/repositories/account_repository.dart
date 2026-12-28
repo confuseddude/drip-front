@@ -235,7 +235,10 @@ class MockAccountRepository implements AccountRepository {
     slots: ['top', 'bottom', 'outer', 'dress', 'shoes', 'accessory'],
     colourFamilies: ['black', 'white', 'blue'],
     seasons: ['summer', 'winter', 'all-season'],
-    scenes: [MetaOption('studio', 'STUDIO'), MetaOption('tokyo', 'TOKYO')],
+    scenes: [
+      MetaOption('studio', 'Studio', blurb: 'Seamless paper, one good light'),
+      MetaOption('neon-street', 'Neon street', blurb: 'Wet road, late signs'),
+    ],
     currency: 'INR',
     genCreditsPerUser: 3,
   );

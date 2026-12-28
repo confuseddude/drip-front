@@ -74,7 +74,13 @@ class NamedColour {
     if (h < 196) return hued('teal');
     if (h < 255) return hued(l > 0.7 ? 'sky blue' : 'blue');
     if (h < 292) return hued(l > 0.7 ? 'lilac' : 'purple');
-    return hued(l > 0.7 ? 'pink' : 'magenta');
+    return hued(
+      l > 0.7
+          ? 'pink'
+          : l < 0.4 || chroma < 0.35
+          ? 'plum'
+          : 'magenta',
+    );
   }
 }
 

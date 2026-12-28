@@ -167,12 +167,6 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                 ),
                 const SliverToBoxAdapter(child: ImportBanner()),
                 SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: side),
-                    child: const YesterdayCard(),
-                  ),
-                ),
-                SliverToBoxAdapter(
                   child: TextTabs(
                     padding: EdgeInsets.symmetric(horizontal: side),
                     labels: const ['Fits', 'Clothes', 'You'],
@@ -181,7 +175,15 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                   ),
                 ),
                 ...switch (_tab) {
-                  0 => _fits(side, width),
+                  0 => [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: side),
+                        child: const YesterdayCard(),
+                      ),
+                    ),
+                    ..._fits(side, width),
+                  ],
                   1 => _clothes(side, width),
                   _ => [
                     SliverPadding(
@@ -528,14 +530,19 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
         ),
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 128 + 8 + text,
+            height: 144 + 8 + text,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.symmetric(horizontal: side),
               itemCount: unworn.length,
               separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) =>
-                  SizedBox(width: 112, child: GarmentCard(item: unworn[i])),
+              itemBuilder: (_, i) => SizedBox(
+                width: 126,
+                child: GarmentCard(
+                  item: unworn[i],
+                  note: 'Last worn ${formatDay(unworn[i].lastWornAt!)}',
+                ),
+              ),
             ),
           ),
         ),
@@ -599,8 +606,11 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
 
 /// A piece of the user's: its cut-out, its name, how often it's been worn.
 class GarmentCard extends StatelessWidget {
-  const GarmentCard({super.key, required this.item});
+  const GarmentCard({super.key, required this.item, this.note});
   final WardrobeItem item;
+
+  /// Said under the name instead of how often it's been worn.
+  final String? note;
 
   /// "Worn 9 times, last on 12 Mar", or how the cut-out is getting on.
   static String line(WardrobeItem item) {
@@ -616,7 +626,7 @@ class GarmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sub = line(item);
+    final sub = note ?? line(item);
     return Tap(
       onTap: () => context.push('/wardrobe/item/${item.id}'),
       scale: 0.98,

@@ -4,15 +4,16 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/widgets/app_button.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/overlays.dart';
-import '../../core/widgets/states.dart';
 import '../../core/widgets/tap.dart';
-import '../../core/widgets/top_bar.dart';
 import '../../data/api/api_client.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/colour_repository.dart';
 import '../../routing/main_shell.dart';
+import 'my_profile_screen.dart';
+import 'page_kit.dart';
+import 'profile_view.dart';
 
 /// The 12-season palettes (`GET /colour/seasons`), kept for the session.
 final colourSeasonsProvider = FutureProvider<List<ColourSeason>>((ref) {
@@ -67,18 +68,15 @@ class ColourTheoryProfileScreen extends ConsumerWidget {
     return ShellPage(
       child: Column(
         children: [
-          DripTopBar(
-            title: 'COLOUR THEORY',
-            leading: const BackGlyph(),
-            trailing: GlyphButton(
-              '🎨',
-              label: 'Palette analysis',
-              onTap: () => showAfterBeta(context, 'Automatic colour analysis'),
-            ),
-          ),
+          const PageHead('Your colours', back: true),
           Expanded(
-            child: seasons.whenDrip(
-              onRetry: () => ref.invalidate(colourSeasonsProvider),
+            child: seasons.when(
+              skipLoadingOnReload: true,
+              loading: () => const SingleChildScrollView(child: GridWaiting()),
+              error: (_, _) => Trouble(
+                'Check your connection and give it another go.',
+                onRetry: () => ref.invalidate(colourSeasonsProvider),
+              ),
               data: (list) {
                 final current = list.where((s) => s.id == mine).firstOrNull;
                 final groups = <String, List<ColourSeason>>{};
@@ -89,49 +87,47 @@ class ColourTheoryProfileScreen extends ConsumerWidget {
                   ..._order.where(groups.containsKey),
                   ...groups.keys.where((k) => !_order.contains(k)),
                 ];
-                return ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    8,
-                    16,
-                    24 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  children: [
-                    if (current != null)
-                      _MySeason(season: current)
-                    else
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'Every complexion has a season: the palette that '
-                          'makes it glow. Tap the one that sounds like you.',
-                          style: AppText.manrope(
-                            13,
-                            color: AppColors.muted,
-                            lineHeight: 19,
-                          ),
-                        ),
+                return LayoutBuilder(
+                  builder: (context, box) {
+                    final side = profileSide(box.maxWidth);
+                    return ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        side,
+                        4,
+                        side,
+                        24 + MediaQuery.paddingOf(context).bottom,
                       ),
-                    for (final parent in parents) ...[
-                      const SizedBox(height: 20),
-                      SectionLabel(parent.toUpperCase()),
-                      const SizedBox(height: 10),
-                      for (final s in groups[parent]!) ...[
-                        _SeasonCard(
-                          season: s,
-                          selected: s.id == mine,
-                          onTap: () => _choose(context, ref, s),
-                        ),
-                        const SizedBox(height: 8),
+                      children: [
+                        if (current != null)
+                          _MySeason(season: current)
+                        else
+                          Text(
+                            'Hold a few of these up next to your face in '
+                            'daylight. The set that makes your skin look '
+                            'awake is yours, and the Studio will use it.',
+                            style: AppText.manrope(
+                              15,
+                              color: AppColors.muted,
+                              lineHeight: 22,
+                            ),
+                          ),
+                        for (final parent in parents) ...[
+                          const SizedBox(height: 26),
+                          Text(
+                            '${parent[0].toUpperCase()}${parent.substring(1)}',
+                            style: AppText.display(17),
+                          ),
+                          const SizedBox(height: 4),
+                          for (final s in groups[parent]!)
+                            _SeasonRow(
+                              season: s,
+                              selected: s.id == mine,
+                              onTap: () => _choose(context, ref, s),
+                            ),
+                        ],
                       ],
-                    ],
-                    const SizedBox(height: 16),
-                    AppButton(
-                      label: 'BUILD WITH MY PALETTE ✦',
-                      height: 44,
-                      onPressed: () => context.go('/studio'),
-                    ),
-                  ],
+                    );
+                  },
                 );
               },
             ),
@@ -142,60 +138,58 @@ class ColourTheoryProfileScreen extends ConsumerWidget {
   }
 }
 
+/// The season's colours edge to edge, like a paint card.
+class _Strip extends StatelessWidget {
+  const _Strip(this.colours, {required this.height});
+  final List<Color> colours;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(12 * context.palette.roundness),
+    child: SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final c in colours) Expanded(child: ColoredBox(color: c)),
+        ],
+      ),
+    ),
+  );
+}
+
 class _MySeason extends StatelessWidget {
   const _MySeason({required this.season});
   final ColourSeason season;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: season.accent),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'YOUR SEASON',
-            style: AppText.mono(10, color: AppColors.muted, letterSpacing: 1.4),
-          ),
-          const SizedBox(height: 8),
-          Text(season.name.toUpperCase(), style: AppText.display(22)),
-          const SizedBox(height: 4),
-          Text(season.tagline, style: AppText.mono(10, color: AppColors.cyan)),
-          const SizedBox(height: 10),
-          Text(
-            season.description,
-            style: AppText.manrope(13, color: AppColors.muted, lineHeight: 19),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              for (final c in season.palette)
-                Expanded(
-                  child: Container(
-                    height: 34,
-                    margin: const EdgeInsets.only(right: 4),
-                    decoration: BoxDecoration(
-                      color: c,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.elevated),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Strip(season.palette, height: 92),
+        const SizedBox(height: 16),
+        Text("You're a ${season.name}", style: AppText.display(22)),
+        const SizedBox(height: 8),
+        Text(
+          season.description.isEmpty ? season.tagline : season.description,
+          style: AppText.manrope(15, color: AppColors.muted, lineHeight: 22),
+        ),
+        const SizedBox(height: 16),
+        PillButton(
+          'Build a fit in these',
+          kind: PillKind.accent,
+          onTap: () => context.push('/studio/builder'),
+        ),
+        const SizedBox(height: 4),
+      ],
     );
   }
 }
 
-class _SeasonCard extends StatelessWidget {
-  const _SeasonCard({
+class _SeasonRow extends StatelessWidget {
+  const _SeasonRow({
     required this.season,
     required this.selected,
     required this.onTap,
@@ -206,58 +200,53 @@ class _SeasonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tap(
-      onTap: onTap,
-      semanticLabel: '${season.name}${selected ? ', your season' : ''}',
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? season.accent : AppColors.elevated,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      selected: selected,
+      child: Tap(
+        onTap: onTap,
+        semanticLabel: '${season.name}${selected ? ', your season' : ''}',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Text(
-                    season.name,
-                    style: AppText.manrope(14, weight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    season.tagline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.mono(9, color: AppColors.muted),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      for (final c in season.palette.take(8))
-                        Container(
-                          width: 16,
-                          height: 16,
-                          margin: const EdgeInsets.only(right: 4),
-                          decoration: BoxDecoration(
-                            color: c,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColors.elevated),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        text: season.name,
+                        children: [
+                          TextSpan(
+                            text: '  ${season.tagline}',
+                            style: AppText.manrope(
+                              13.5,
+                              color: AppColors.muted,
+                            ),
                           ),
-                        ),
-                    ],
+                        ],
+                      ),
+                      style: AppText.manrope(
+                        15.5,
+                        weight: FontWeight.w800,
+                        lineHeight: 21,
+                      ),
+                    ),
                   ),
+                  if (selected) ...[
+                    const SizedBox(width: 10),
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 22,
+                      color: context.palette.accent,
+                    ),
+                  ],
                 ],
               ),
-            ),
-            if (selected)
-              Text('✓', style: AppText.mono(16, color: season.accent)),
-          ],
+              const SizedBox(height: 8),
+              _Strip(season.palette, height: 34),
+            ],
+          ),
         ),
       ),
     );

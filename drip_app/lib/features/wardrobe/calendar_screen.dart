@@ -323,7 +323,8 @@ class _Day extends StatelessWidget {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: shown == null
-                    ? AppColors.surface.withValues(alpha: future ? 0.9 : 0.5)
+                    ? (future ? AppColors.elevated : AppColors.surface)
+                          .withValues(alpha: future ? 0.75 : 0.6)
                     : null,
                 borderRadius: BorderRadius.circular(9),
               ),
@@ -398,7 +399,7 @@ class YesterdayCard extends ConsumerWidget {
       child: e == null
           ? const SizedBox(width: double.infinity)
           : Container(
-              margin: const EdgeInsets.only(top: 4, bottom: 14),
+              margin: const EdgeInsets.only(top: 10, bottom: 12),
               padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
               decoration: BoxDecoration(
                 color: AppColors.surface,

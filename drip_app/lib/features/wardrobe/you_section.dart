@@ -233,7 +233,7 @@ class _YouSectionState extends ConsumerState<YouSection> {
     );
   }
 
-  double get _stage => (widget.height * 0.6).clamp(300.0, 720.0);
+  double get _stage => (widget.height * 0.56).clamp(300.0, 720.0);
 
   /// Blank brings its own margin.
   Widget _flush(Widget child) =>
