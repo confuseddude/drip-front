@@ -51,6 +51,7 @@ String stylePartSummary(
 }) {
   String or(Iterable<String> items, [String none = 'Not set']) =>
       items.isEmpty ? none : listed(items.toList());
+  String words(Iterable<String> items) => capitalised(or(midSentence(items)));
   return switch (part) {
     StylePart.who => switch (p.gender) {
       'male' => 'Men’s',
@@ -58,14 +59,14 @@ String stylePartSummary(
       'unspecified' => 'Both',
       _ => 'Not set',
     },
-    StylePart.style => or(OnboardingData.styleLabels(p.moodIds, p.genres)),
-    StylePart.colours => or([
+    StylePart.style => words(OnboardingData.styleLabels(p.moodIds, p.genres)),
+    StylePart.colours => words([
       for (final c in OnboardingData.colours)
         if (p.paletteIds.contains(c.id)) c.name,
       for (final c in p.customColours)
         if (p.paletteIds.contains(c.id)) c.name,
     ]),
-    StylePart.occasions => or([
+    StylePart.occasions => words([
       for (final o in Occasions.all)
         if (p.occasions.contains(o.id)) o.label,
     ]),
@@ -80,20 +81,21 @@ String stylePartSummary(
       for (final (id, label) in apps)
         if (p.shoppingApps.contains(id)) label,
     ]),
-    StylePart.sizes => or([
+    StylePart.sizes => switch ([
       ?p.sizes.top,
-      if (p.sizes.waistIn != null) 'waist ${p.sizes.waistIn}',
+      if (p.sizes.waistIn != null) '${p.sizes.waistIn} in',
       if (p.sizes.shoe != null) 'UK ${p.sizes.shoe}',
-    ]),
+    ]) {
+      [] => 'Not set',
+      final s => s.join(', '),
+    },
     StylePart.skin => p.skinTone == null ? 'Not set' : 'Set',
     StylePart.closet => or([...p.clothes, ...p.accessories]),
   };
 }
 
-String _thousands(int n) => '$n'.replaceAllMapped(
-  RegExp(r'(\d)(?=(\d{3})+$)'),
-  (m) => '${m[1]},',
-);
+String _thousands(int n) =>
+    '$n'.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
 
 /// Settings → Your style: everything Drip dresses you by, each a tap from
 /// being changed. The same picks onboarding made (one source of truth,

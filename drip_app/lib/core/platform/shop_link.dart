@@ -145,8 +145,9 @@ ShoppingApp? _storeOf(Uri uri) {
 
 /// Opens a shop link outside Drip: in the store's own app when it's installed
 /// (that's where the user is usually signed in), else in the browser. Never
-/// in a web view. [merchant] is a `GET /meta.shoppingApps` id. False when
-/// nothing could open it.
+/// in a web view. The link's own address decides which app that is
+/// ([merchant] is only there for callers that know it). False when nothing
+/// could open it.
 ///
 /// How it keeps the commission: pieces that earn one carry a Cuelinks
 /// tracking link (`linksredirect.com/?…&url=<store page>`), and the visit only

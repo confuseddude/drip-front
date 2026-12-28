@@ -128,13 +128,7 @@ class _SignInViewState extends ConsumerState<SignInView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              widget.title,
-                              style: AppText.display(34, lineHeight: 38),
-                            ),
-                          ),
+                          BigTitle(widget.title, size: 34),
                           const SizedBox(height: 10),
                           if (line != null) ...[
                             Text(

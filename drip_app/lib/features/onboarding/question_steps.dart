@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -37,7 +39,11 @@ class WhoStep extends ConsumerWidget {
           builder: (context, box) {
             final w = (box.maxWidth - 10) / 2;
             return SizedBox(
-              height: (w / 0.52).clamp(0, 460),
+              // Tall enough to be the screen, short enough to see it all.
+              height: math.min(
+                w / 0.42,
+                math.max(200, MediaQuery.sizeOf(context).height * 0.5),
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -109,6 +115,7 @@ class StyleStep extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TileGrid(
+          minWidth: 104,
           children: [
             for (final s in OnboardingData.styles)
               PhotoPick(
@@ -197,8 +204,13 @@ class _Paint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final light = OnboardingData.luminance(hex) > 0.5;
-    final ink = light ? AppColors.base : AppColors.cream;
+    // Banned: the colour drains out, and its name says so.
+    final paint = banned
+        ? Color.alphaBlend(Color(hex).withValues(alpha: 0.28), AppColors.base)
+        : Color(hex);
+    final ink = !banned && OnboardingData.luminance(hex) > 0.5
+        ? AppColors.base
+        : AppColors.cream;
     final d = Motion.dur(context, Motion.quick);
     final radius = (14 * context.palette.roundness).clamp(4.0, 24.0);
     return LabelledTap(
@@ -210,52 +222,51 @@ class _Paint extends StatelessWidget {
               : banned
               ? ', never'
               : ''}',
-      child: AnimatedOpacity(
-        opacity: banned ? 0.42 : 1,
-        duration: d,
-        child: CustomPaint(
-          foregroundPainter: banned ? _StrikePainter(ink) : null,
-          child: AnimatedContainer(
-            duration: d,
-            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-            decoration: BoxDecoration(
-              color: Color(hex),
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(
-                color: loved ? ink : AppColors.cream.withValues(alpha: 0.12),
-                width: loved ? 3.5 : 1,
-                strokeAlign: BorderSide.strokeAlignInside,
-              ),
+      child: CustomPaint(
+        foregroundPainter: banned ? _StrikePainter(Color(hex)) : null,
+        child: AnimatedContainer(
+          duration: d,
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          decoration: BoxDecoration(
+            color: paint,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: loved ? ink : AppColors.cream.withValues(alpha: 0.12),
+              width: loved ? 3.5 : 1,
+              strokeAlign: BorderSide.strokeAlignInside,
             ),
-            child: Stack(
-              children: [
-                Align(
-                  alignment: Alignment.bottomLeft,
-                  child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.3,
-                    child: Text(
-                      banned ? 'Never' : name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.manrope(
-                        14,
-                        weight: FontWeight.w800,
-                        color: ink,
-                      ),
+          ),
+          child: Stack(
+            children: [
+              Align(
+                alignment: Alignment.bottomLeft,
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
+                  child: Text(
+                    banned ? 'No ${name.toLowerCase()}' : name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.manrope(
+                      14,
+                      weight: FontWeight.w800,
+                      color: ink,
                     ),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.topRight,
-                  child: AnimatedScale(
-                    scale: loved ? 1 : 0,
-                    duration: d,
-                    curve: Curves.easeOutBack,
-                    child: Icon(Icons.favorite_rounded, size: 22, color: ink),
-                  ),
+              ),
+              Align(
+                alignment: Alignment.topRight,
+                child: AnimatedScale(
+                  scale: loved ? 1 : 0,
+                  duration: d,
+                  curve: Curves.easeOutBack,
+                  child: Icon(Icons.favorite_rounded, size: 22, color: ink),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -291,6 +302,7 @@ class OccasionsStep extends ConsumerWidget {
     final picked = ref.watch(onboardingProvider.select((s) => s.occasions));
     final c = ref.read(onboardingProvider.notifier);
     return TileGrid(
+      minWidth: 104,
       ratio: 0.88,
       children: [
         for (final o in Occasions.all)
@@ -389,7 +401,18 @@ class _PriceTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final fill = on ? p.accent : AppColors.cream;
+    // On a cream skin the ones left on the rail go dark instead.
+    final dark = !on && accentIsCream(context);
+    final fill = on
+        ? p.accent
+        : dark
+        ? AppColors.elevated
+        : AppColors.cream;
+    final ink = on
+        ? p.onAccent
+        : dark
+        ? AppColors.cream
+        : AppColors.base;
     return LabelledTap(
       onTap: onTap,
       selects: true,
@@ -416,7 +439,7 @@ class _PriceTag extends StatelessWidget {
                     style: AppText.manrope(
                       28,
                       weight: FontWeight.w800,
-                      color: AppColors.base,
+                      color: ink,
                       letterSpacing: -0.5,
                     ),
                   ),
@@ -430,7 +453,7 @@ class _PriceTag extends StatelessWidget {
                     style: AppText.manrope(
                       14,
                       weight: FontWeight.w600,
-                      color: AppColors.base,
+                      color: ink,
                     ),
                   ),
                 ),
@@ -510,12 +533,11 @@ class _AppsStepState extends ConsumerState<AppsStep> {
   Widget build(BuildContext context) {
     final picked = ref.watch(onboardingProvider.select((s) => s.shoppingApps));
     final here = ref.watch(installedStoreAppsProvider).value ?? const {};
-    final options = [
-      ...ref.watch(shoppingAppOptionsProvider),
-    ]..sort((a, b) {
-      final d = (here.contains(b.id) ? 1 : 0) - (here.contains(a.id) ? 1 : 0);
-      return d;
-    });
+    final options = [...ref.watch(shoppingAppOptionsProvider)]
+      ..sort((a, b) {
+        final d = (here.contains(b.id) ? 1 : 0) - (here.contains(a.id) ? 1 : 0);
+        return d;
+      });
     return TileGrid(
       columns: 2,
       ratio: 1.75,
@@ -525,9 +547,8 @@ class _AppsStepState extends ConsumerState<AppsStep> {
             name: a.label,
             note: here.contains(a.id) ? 'On this phone' : null,
             on: picked.contains(a.id),
-            onTap: () => ref
-                .read(onboardingProvider.notifier)
-                .toggleShoppingApp(a.id),
+            onTap: () =>
+                ref.read(onboardingProvider.notifier).toggleShoppingApp(a.id),
           ),
       ],
     );
@@ -543,12 +564,11 @@ class SizesStep extends ConsumerStatefulWidget {
 }
 
 class _SizesStepState extends ConsumerState<SizesStep> {
-  late bool _shoulder =
-      ref.read(onboardingProvider).sizes.shoulderCm != null;
+  late bool _shoulder = ref.read(onboardingProvider).sizes.shoulderCm != null;
 
   static String _feet(int cm) {
     final inches = (cm / 2.54).round();
-    return '${inches ~/ 12}′${inches % 12}″';
+    return '${inches ~/ 12} ft ${inches % 12}';
   }
 
   @override
@@ -683,10 +703,7 @@ class _SizeRowState extends State<_SizeRow> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          widget.label,
-          style: AppText.manrope(14, weight: FontWeight.w700),
-        ),
+        Text(widget.label, style: AppText.manrope(14, weight: FontWeight.w700)),
         const SizedBox(height: 8),
         // Runs off the edge of the screen, so it's plain there's more.
         SingleChildScrollView(
@@ -794,9 +811,8 @@ class _TeeChoice extends StatelessWidget {
             child: TweenAnimationBuilder<Color?>(
               tween: ColorTween(end: on ? p.accent : AppColors.elevated),
               duration: Motion.dur(context, Motion.quick),
-              builder: (context, c, _) => CustomPaint(
-                painter: _TeePainter(c ?? p.accent, fit.width),
-              ),
+              builder: (context, c, _) =>
+                  CustomPaint(painter: _TeePainter(c ?? p.accent, fit.width)),
             ),
           ),
           const SizedBox(height: 6),
@@ -836,7 +852,12 @@ class _TeePainter extends CustomPainter {
     final hem = h * (0.78 + 0.2 * width);
     Path half(double x) => Path()
       ..moveTo(cx, h * 0.12)
-      ..quadraticBezierTo(cx + x * neck * 0.8, h * 0.12, cx + x * neck, h * 0.03)
+      ..quadraticBezierTo(
+        cx + x * neck * 0.8,
+        h * 0.12,
+        cx + x * neck,
+        h * 0.03,
+      )
       ..lineTo(cx + x * body * 0.86, h * 0.03 + drop)
       ..lineTo(cx + x * sleeve, h * (0.36 + 0.1 * width))
       ..lineTo(cx + x * (sleeve - s.width * 0.12), h * (0.45 + 0.1 * width))
@@ -1005,6 +1026,7 @@ class _Season extends StatelessWidget {
           child: SizedBox(
             height: 72,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final s in shades)
                   Expanded(child: ColoredBox(color: Color(s))),

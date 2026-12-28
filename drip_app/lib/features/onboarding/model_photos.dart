@@ -174,7 +174,9 @@ class ModelPhotosForm extends ConsumerWidget {
         ],
       ),
     );
-    if (source != null) await ref.read(modelPhotosProvider.notifier).add(source);
+    if (source != null) {
+      await ref.read(modelPhotosProvider.notifier).add(source);
+    }
   }
 
   @override
@@ -381,7 +383,10 @@ class _Agree extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(text, style: AppText.manrope(14, lineHeight: 20)),
+                    child: Text(
+                      text,
+                      style: AppText.manrope(14, lineHeight: 20),
+                    ),
                   ),
                 ],
               ),

@@ -121,6 +121,45 @@ class LabelledTap extends StatelessWidget {
   );
 }
 
+/// A screen's headline. Already big, so it grows only a little with the user's
+/// text size: past that, single words would break in half.
+class BigTitle extends StatelessWidget {
+  const BigTitle(this.text, {super.key, this.size = 30, this.live = false})
+    : span = null;
+
+  const BigTitle.rich(this.span, {super.key, this.size = 30})
+    : text = '',
+      live = false;
+
+  final String text;
+  final InlineSpan? span;
+  final double size;
+
+  /// Read out when it changes.
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    liveRegion: live,
+    child: MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.25,
+      child: Text.rich(
+        span ?? TextSpan(text: text),
+        style: AppText.display(size, lineHeight: size * 1.14),
+      ),
+    ),
+  );
+}
+
+/// True on the skins whose accent is about the cream our tiles and type are
+/// set in, where "in the accent" alone would say nothing.
+bool accentIsCream(BuildContext context) {
+  final a = context.palette.accent;
+  const c = AppColors.cream;
+  return (a.r - c.r).abs() + (a.g - c.g).abs() + (a.b - c.b).abs() < 0.35;
+}
+
 /// The one big button of a screen. It says what happens next in plain words,
 /// and grows with the user's text size.
 class BigButton extends StatelessWidget {
@@ -238,11 +277,7 @@ class TextAction extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: AppText.manrope(
-                14,
-                weight: FontWeight.w700,
-                color: color,
-              ),
+              style: AppText.manrope(14, weight: FontWeight.w700, color: color),
             ),
           ),
         ),
@@ -267,8 +302,12 @@ class PickedMark extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-        child: Icon(Icons.check_rounded, size: size * 0.68, color: p.onAccent),
+        decoration: BoxDecoration(
+          color: p.accent,
+          shape: BoxShape.circle,
+          border: Border.all(color: p.onAccent, width: 1.5),
+        ),
+        child: Icon(Icons.check_rounded, size: size * 0.62, color: p.onAccent),
       ),
     );
   }
@@ -298,13 +337,12 @@ class _PickedFrame extends StatelessWidget {
 /// they swallow the picture; the semantics label carries the full name.
 class _TileText extends StatelessWidget {
   const _TileText({required this.child});
+  static const max = 1.3;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: 1.3,
-    child: child,
-  );
+  Widget build(BuildContext context) =>
+      MediaQuery.withClampedTextScaling(maxScaleFactor: max, child: child);
 }
 
 /// A photo to tap, with its name on it.
@@ -352,9 +390,14 @@ class PhotoPick extends StatelessWidget {
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  begin: Alignment(0, 0.35),
+                  begin: Alignment(0, -0.1),
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x000E1018), Color(0xD90E1018)],
+                  colors: [
+                    Color(0x000E1018),
+                    Color(0x990E1018),
+                    Color(0xE60E1018),
+                  ],
+                  stops: [0, 0.55, 1],
                 ),
               ),
             ),
@@ -454,11 +497,7 @@ class BrandPick extends StatelessWidget {
     return LabelledTap(
       onTap: onTap,
       selects: true,
-      semanticLabel: [
-        name,
-        ?note,
-        if (on) 'picked',
-      ].join(', '),
+      semanticLabel: [name, ?note, if (on) 'picked'].join(', '),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: Stack(
@@ -466,7 +505,8 @@ class BrandPick extends StatelessWidget {
           children: [
             ColoredBox(color: Color(look.fill)),
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, note == null ? 14 : 28),
+              // Clear of the tick, which sits in the corner.
+              padding: EdgeInsets.fromLTRB(28, 14, 28, note == null ? 14 : 28),
               child: Center(child: mark),
             ),
             if (note != null)
@@ -498,7 +538,7 @@ class BrandPick extends StatelessWidget {
               ),
             ),
             _PickedFrame(on: on, radius: radius),
-            Positioned(top: 8, right: 8, child: PickedMark(on: on)),
+            Positioned(top: 7, right: 7, child: PickedMark(on: on, size: 22)),
           ],
         ),
       ),
@@ -543,12 +583,16 @@ class TileGrid extends StatelessWidget {
     super.key,
     required this.children,
     this.columns = 3,
+    this.minWidth = 0,
     this.ratio = 0.72,
     this.gap = 8,
   });
 
   final List<Widget> children;
   final int columns;
+
+  /// Below this a tile's name wouldn't fit on it: use fewer, bigger tiles.
+  final double minWidth;
 
   /// Width ÷ height of a tile.
   final double ratio;
@@ -557,8 +601,22 @@ class TileGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      final needs =
+          minWidth *
+          MediaQuery.textScalerOf(context).scale(1).clamp(1, _TileText.max);
+      double width(int n) => (box.maxWidth - gap * (n - 1)) / n;
+      var n = columns;
+      while (n > 2 && width(n) < needs) {
+        n--;
+      }
+      // Room for more: as many as fill their rows, else as many as fit.
       final extra = ((box.maxWidth - 480) / 200).floor().clamp(0, 2);
-      final n = columns + extra;
+      if (extra > 0) {
+        n = [
+          for (var i = columns + extra; i >= columns; i--)
+            if (children.length % i == 0) i,
+        ].firstWhere((_) => true, orElse: () => columns + extra);
+      }
       final w = (box.maxWidth - gap * (n - 1)) / n;
       return Wrap(
         spacing: gap,
@@ -598,17 +656,21 @@ class ChoiceChipTile extends StatelessWidget {
         duration: Motion.dur(context, Motion.quick),
         constraints: const BoxConstraints(minWidth: 52, minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: on ? p.accent : AppColors.elevated,
           borderRadius: BorderRadius.circular((12 * p.roundness).clamp(4, 24)),
         ),
-        child: Text(
-          label,
-          style: AppText.manrope(
-            16,
-            weight: FontWeight.w800,
-            color: on ? p.onAccent : AppColors.cream,
+        // As wide as its word, so a wrap of them packs.
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            label,
+            style: AppText.manrope(
+              16,
+              weight: FontWeight.w800,
+              color: on ? p.onAccent : AppColors.cream,
+            ),
           ),
         ),
       ),

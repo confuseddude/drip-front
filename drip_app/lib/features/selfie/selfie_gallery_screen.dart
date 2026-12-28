@@ -33,7 +33,10 @@ class SelfieGalleryScreen extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            const DripTopBar(title: 'SELFIES ON THIS PHONE', leading: BackGlyph()),
+            const DripTopBar(
+              title: 'SELFIES ON THIS PHONE',
+              leading: BackGlyph(),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
               child: Text(

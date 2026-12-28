@@ -86,11 +86,7 @@ class _FirstFitsState extends ConsumerState<FirstFits> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  liveRegion: true,
-                  header: true,
-                  child: Text(title, style: AppText.display(32, lineHeight: 36)),
-                ),
+                BigTitle(title, size: 32, live: true),
                 const SizedBox(height: 10),
                 Text(
                   body,
@@ -261,11 +257,7 @@ class _Fit extends StatelessWidget {
           why ?? fit.title,
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: AppText.manrope(
-            14,
-            weight: FontWeight.w700,
-            lineHeight: 19,
-          ),
+          style: AppText.manrope(14, weight: FontWeight.w700, lineHeight: 19),
         ),
       ],
     ),

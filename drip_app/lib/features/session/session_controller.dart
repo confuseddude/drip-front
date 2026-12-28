@@ -80,9 +80,13 @@ class SessionController extends Notifier<SessionState> {
   /// Whether [prefs] hold an onboarding (not just a quiz or a colour season).
   static bool _hasPicks(Map<String, dynamic> prefs) =>
       prefs['gender'] != null ||
-      ['moods', 'styles', 'colours', 'palette', 'genres'].any(
-        (k) => (prefs[k] as List?)?.isNotEmpty ?? false,
-      );
+      [
+        'moods',
+        'styles',
+        'colours',
+        'palette',
+        'genres',
+      ].any((k) => (prefs[k] as List?)?.isNotEmpty ?? false);
 
   /// First moments of a session: reconcile this device's picks with the
   /// account's.
@@ -587,6 +591,7 @@ class OnboardingController extends Notifier<OnboardingState> {
   void toggleMood(String id) =>
       _set(state.copyWith(moodIds: _toggled(state.moodIds, id)), 'moods');
   void setMoods(Set<String> ids) => _set(state.copyWith(moodIds: ids), 'moods');
+
   /// One tap loves a colour, the next bans it, a third lets it go.
   void cycleColour(String id) {
     final loved = state.paletteIds.contains(id);

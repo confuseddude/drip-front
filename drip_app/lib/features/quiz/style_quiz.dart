@@ -642,11 +642,7 @@ class _Finished extends StatelessWidget {
                 : failed
                 ? 'Not saved yet'
                 : '$answered of ${styleQuiz.length} answered',
-            style: AppText.manrope(
-              14,
-              weight: FontWeight.w700,
-              color: accent,
-            ),
+            style: AppText.manrope(14, weight: FontWeight.w700, color: accent),
           ),
           const Spacer(),
           if (failed)

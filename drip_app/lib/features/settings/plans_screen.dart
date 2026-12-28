@@ -121,22 +121,16 @@ class _ThisMonth extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            switch (left) {
-              null => 'TRY IT ON BEFORE YOU BUY IT',
-              0 => 'THAT’S ALL YOUR TRY-ONS',
-              1 => '1 TRY-ON LEFT',
-              _ => '$left TRY-ONS LEFT',
-            },
-            style: AppText.display(30, lineHeight: 34),
-          ),
-        ),
+        BigTitle(switch (left) {
+          null => 'TRY IT ON BEFORE YOU BUY IT',
+          0 => 'THAT’S ALL YOUR TRY-ONS',
+          1 => '1 TRY-ON LEFT',
+          _ => '$left TRY-ONS LEFT',
+        }),
         const SizedBox(height: 8),
         Text(
           [
-            if (planName != null) 'You’re on $planName.',
+            if (planName != null) 'You’re on the $planName plan.',
             if (a != null) '${a.used} of ${a.limit} used this month.',
             if (resets != null) 'They refill on ${dayAndMonth(resets)}.',
           ].join(' '),
@@ -161,7 +155,7 @@ class _PlanState extends ConsumerState<_Plan> {
   bool _busy = false;
 
   static const _photos = {
-    'pro': ('assets/onboarding/fit-08.webp', Alignment(0, -0.5)),
+    'pro': ('assets/onboarding/fit-08.webp', Alignment(0, -0.96)),
     'max': ('assets/onboarding/fit-01.webp', Alignment(0, -0.4)),
   };
 
@@ -195,12 +189,14 @@ class _PlanState extends ConsumerState<_Plan> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (photo != null)
-            SizedBox(
-              height: 168,
-              child: DripImage(
-                photo.$1,
-                alignment: photo.$2,
-                logicalWidth: 420,
+            LayoutBuilder(
+              builder: (context, box) => SizedBox(
+                height: (box.maxWidth * 0.5).clamp(150, 380),
+                child: DripImage(
+                  photo.$1,
+                  alignment: photo.$2,
+                  logicalWidth: 420,
+                ),
               ),
             ),
           Padding(
@@ -271,10 +267,7 @@ class _PlanState extends ConsumerState<_Plan> {
                         alignment: Alignment.centerLeft,
                         child: Text(
                           'You’re on the list. We’ll tell you.',
-                          style: AppText.manrope(
-                            16,
-                            weight: FontWeight.w800,
-                          ),
+                          style: AppText.manrope(16, weight: FontWeight.w800),
                         ),
                       ),
                     )
@@ -297,9 +290,6 @@ class _PlanState extends ConsumerState<_Plan> {
   /// The features as sent, led by the try-ons if they don't mention them.
   static List<String> _lines(DripPlan p) {
     final said = p.features.any((f) => f.contains('${p.tryOnsPerMonth}'));
-    return [
-      if (!said) '${p.tryOnsPerMonth} try-ons a month',
-      ...p.features,
-    ];
+    return [if (!said) '${p.tryOnsPerMonth} try-ons a month', ...p.features];
   }
 }

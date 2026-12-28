@@ -92,6 +92,8 @@ Future<void> _boot(
   t.view.physicalSize = size * 2;
   t.view.devicePixelRatio = 2;
   t.platformDispatcher.textScaleFactorTestValue = text;
+  // A clean start, even when a test boots twice.
+  await t.pumpWidget(const SizedBox());
   addTearDown(t.view.reset);
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
   await t.pumpWidget(
@@ -126,30 +128,47 @@ Map<String, Object> _at(String step, {bool rest = false}) => {
 
 const _after = ['brands', 'spend', 'apps', 'sizes', 'skin', 'photos', 'fits'];
 
+/// A test with real, soft shadows (flutter_test draws them solid).
+void _test(
+  String name,
+  Future<void> Function(WidgetTester t) body, {
+  Timeout? timeout,
+}) => testWidgets(name, (t) async {
+  debugDisableShadows = false;
+  try {
+    await body(t);
+  } finally {
+    debugDisableShadows = true;
+  }
+}, timeout: timeout);
+
 void main() {
   setUpAll(() async {
     await loadAppFonts();
     final f = File(
       'C:/Users/Vighnesh/flutter/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
     );
-    await (FontLoader(
-      'MaterialIcons',
-    )..addFont(Future.value(ByteData.sublistView(await f.readAsBytes())))).load();
+    await (FontLoader('MaterialIcons')
+          ..addFont(Future.value(ByteData.sublistView(await f.readAsBytes()))))
+        .load();
   });
 
-  testWidgets('first questions, empty', (t) async {
+  _test('first questions, empty', (t) async {
     await _boot(t);
     await _shot(t, '01_welcome');
     await t.tap(find.text('Find my fits'));
     await _shot(t, '02_who');
-    await _boot(t, prefs: {
-      'onboarding.step': 'style',
-      'onboarding.flow': '{"gender":"male"}',
-    });
+    await _boot(
+      t,
+      prefs: {
+        'onboarding.step': 'style',
+        'onboarding.flow': '{"gender":"male"}',
+      },
+    );
     await _shot(t, '03_style_empty');
   });
 
-  testWidgets('first questions, answered', (t) async {
+  _test('first questions, answered', (t) async {
     for (final (i, s) in ['style', 'colours', 'occasions', 'keep'].indexed) {
       await _boot(t, prefs: _at(s));
       await _shot(t, '0${i + 4}_$s');
@@ -157,15 +176,13 @@ void main() {
     }
   });
 
-  testWidgets('after sign-in', (t) async {
+  _test('after sign-in', (t) async {
     for (final (i, s) in _after.indexed) {
       await _boot(t, signedIn: true, prefs: _at(s, rest: true));
       if (s == 'fits') await _settle(t, ms: 1500);
       await _shot(t, '${(i + 8).toString().padLeft(2, '0')}_$s');
       if (s == 'photos') {
-        await _c
-            .read(modelPhotosProvider.notifier)
-            .add(ImageSource.gallery);
+        await _c.read(modelPhotosProvider.notifier).add(ImageSource.gallery);
         _c.read(modelPhotosProvider.notifier).agree(true);
         await _shot(t, '13_photos_ready');
       }
@@ -173,7 +190,7 @@ void main() {
     }
   });
 
-  testWidgets('returning and sign-in', (t) async {
+  _test('returning and sign-in', (t) async {
     await _boot(t);
     _c.read(routerProvider).go('/signin');
     await _shot(t, '20_signin');
@@ -182,14 +199,17 @@ void main() {
       prefs: {..._at('keep'), 'onboarding.pending': true},
       signedIn: true,
       account: MockAccountRepository(
-        onboardingPrefs: const {'gender': 'female', 'moods': ['minimal']},
+        onboardingPrefs: const {
+          'gender': 'female',
+          'moods': ['minimal'],
+        },
       ),
     );
     _c.read(picksSyncProvider);
     await _shot(t, '21_saved_picks');
   });
 
-  testWidgets('settings', (t) async {
+  _test('settings', (t) async {
     await _boot(
       t,
       signedIn: true,
@@ -221,7 +241,7 @@ void main() {
     await _shot(t, '40_quiz');
   });
 
-  testWidgets('no model yet, out of try-ons', (t) async {
+  _test('no model yet, out of try-ons', (t) async {
     await _boot(
       t,
       signedIn: true,
@@ -242,13 +262,13 @@ void main() {
   });
 
   // The awkward sizes: the smallest phone, big text, a tablet, other themes.
-  testWidgets('small, large text, tablet, themes', (t) async {
+  _test('small, large text, tablet, themes', (t) async {
     const all = [
       'welcome', 'who', 'style', 'colours', 'occasions', 'keep', //
     ];
     for (final (name, size, text, skin) in [
       ('w320', const Size(320, 568), 1.0, DripSkin.retroCyber),
-      ('text2', const Size(360, 740), 2.0, DripSkin.retroCyber),
+      ('text2', const Size(360, 800), 2.0, DripSkin.retroCyber),
       ('tablet', const Size(820, 1180), 1.0, DripSkin.retroCyber),
       ('cream', const Size(390, 844), 1.0, DripSkin.vaultCream),
       ('lime', const Size(390, 844), 1.0, DripSkin.acidLime),

@@ -61,6 +61,7 @@ class Account {
   final TryOnAllowance? tryOns;
   final DateTime? genConsentAt;
   final UserModel model;
+
   /// Who sees their wishlist: `everyone | followers | private`.
   final String wishlistVisibility;
 

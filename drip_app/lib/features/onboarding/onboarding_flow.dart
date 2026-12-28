@@ -160,7 +160,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
 
   /// Picks up where they left off, on whichever side of the sign-in that is.
   OnboardStep _resume() {
-    final saved = OnboardStep.parse(ref.read(localStoreProvider).onboardingStep);
+    final saved = OnboardStep.parse(
+      ref.read(localStoreProvider).onboardingStep,
+    );
     if (saved == null) return _signedIn ? OnboardStep.who : OnboardStep.welcome;
     final asked = ref.read(onboardingProvider).gender != null;
     if (saved.index > OnboardStep.who.index && !asked) return OnboardStep.who;
@@ -210,8 +212,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
     _next = Timer(Motion.dur(context, _beat), _forward);
   }
 
-  bool get _canGoBack =>
-      _step != OnboardStep.fits && _steps.indexOf(_step) > 0;
+  bool get _canGoBack => _step != OnboardStep.fits && _steps.indexOf(_step) > 0;
 
   void _back() {
     if (!_canGoBack) return;
@@ -319,13 +320,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          _step.title,
-                          style: AppText.display(30, lineHeight: 34),
-                        ),
-                      ),
+                      BigTitle(_step.title),
                       const SizedBox(height: 8),
                       Text(
                         _step.body,
@@ -488,9 +483,9 @@ class _Welcome extends StatelessWidget {
   final VoidCallback onSignIn;
 
   static const _columns = [
-    (['fit-08', 'style-y2k', 'fit-04'], -70.0),
-    (['fit-01', 'fit-12', 'fit-09'], -20.0),
-    (['style-indo-western', 'fit-02', 'fit-07'], -120.0),
+    (['fit-08', 'style-y2k', 'fit-04', 'fit-05'], -70.0),
+    (['fit-01', 'fit-12', 'fit-09', 'fit-06'], -20.0),
+    (['style-indo-western', 'fit-02', 'fit-07', 'fit-10'], -120.0),
   ];
 
   @override
@@ -560,28 +555,27 @@ class _Welcome extends StatelessWidget {
                         child: DripWordmark(height: 34),
                       ),
                       const SizedBox(height: 14),
-                      Semantics(
-                        header: true,
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: 'OVERDRESSED',
-                                style: TextStyle(
-                                  decoration: TextDecoration.lineThrough,
-                                  decorationColor: context.palette.accent,
-                                  decorationThickness: 1.6,
-                                ),
+                      BigTitle.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'OVERDRESSED',
+                              style: TextStyle(
+                                decoration: TextDecoration.lineThrough,
+                                decorationColor: accentIsCream(context)
+                                    ? AppColors.red
+                                    : context.palette.accent,
+                                decorationThickness: 1.6,
                               ),
-                              const TextSpan(
-                                text:
-                                    ' IS A CONCEPT INVENTED BY PEOPLE WHO '
-                                    'CAN’T DRESS.',
-                              ),
-                            ],
-                          ),
-                          style: AppText.display(24, lineHeight: 29),
+                            ),
+                            const TextSpan(
+                              text:
+                                  ' IS A CONCEPT INVENTED BY PEOPLE WHO '
+                                  'CAN’T DRESS.',
+                            ),
+                          ],
                         ),
+                        size: 24,
                       ),
                       const SizedBox(height: 18),
                       BigButton('Find my fits', onPressed: onStart),
@@ -658,13 +652,7 @@ class _SavedPicksScreenState extends ConsumerState<SavedPicksScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            'WE’VE MET',
-                            style: AppText.display(32, lineHeight: 36),
-                          ),
-                        ),
+                        const BigTitle('WE’VE MET', size: 32),
                         const SizedBox(height: 10),
                         Text(
                           'This account already has a style saved. Switch it '

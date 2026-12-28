@@ -277,8 +277,9 @@ abstract final class PrivacyPolicy {
         ),
         (
           'Your wishlist: you decide.',
-          '“Everyone” means anyone who can see your profile, “Followers” '
-              'means people who follow you, and “Only me” means nobody else. '
+          '“Everyone” means anyone on Drip (or just your followers, if your '
+              'account is private), “Followers” means people who follow you, '
+              'and “Only me” means nobody else. '
               'It’s set to Followers until you change it. Your notes and '
               'sizes on wishlist items are shown with them.',
         ),
@@ -371,10 +372,7 @@ abstract final class PrivacyPolicy {
       'What you can do',
       points: [
         ('Change your answers.', 'Settings, Your style. Any time.'),
-        (
-          'Delete your photos and model.',
-          'Settings, My photos and model.',
-        ),
+        ('Delete your photos and model.', 'Settings, My photos and model.'),
         (
           'Delete wardrobe pieces, fits, saves and wishlist items.',
           'From the thing itself.',

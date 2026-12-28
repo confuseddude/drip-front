@@ -74,7 +74,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   static const _audiences = [
-    ('everyone', 'Everyone', 'Anyone who can see your profile.'),
+    ('everyone', 'Everyone', 'Anyone on Drip, unless your account is private.'),
     ('followers', 'Followers', 'People who follow you.'),
     ('private', 'Only me', 'Nobody else, not even as a hint.'),
   ];
@@ -281,20 +281,16 @@ class SettingsScreen extends ConsumerWidget {
                   ],
                 ),
                 const _Section('Look'),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: ThemeBar(),
+                ),
                 SettingsGroup(
                   children: [
                     SettingsRow(
-                      label: 'Theme',
-                      value: s.skin.label,
-                      onTap: () => context.push('/themes'),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(12, 10, 12, 12),
-                      child: ThemeBar(),
-                    ),
-                    SettingsRow(
                       label: 'Match the app icon',
-                      note: 'Your home-screen icon changes the next time you '
+                      note:
+                          'Your home-screen icon changes the next time you '
                           'leave Drip.',
                       last: true,
                       checked: s.matchAppIcon,
@@ -506,7 +502,7 @@ class _PlanRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'You’re on ${account?.planName ?? 'Drip'}. See the plans',
+                      'You’re on the ${account?.planName ?? 'Drip'} plan',
                       style: AppText.manrope(
                         14,
                         weight: FontWeight.w600,
@@ -603,40 +599,56 @@ class SettingsRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final name = Text(
                     label,
                     style: AppText.manrope(15, weight: FontWeight.w600),
-                  ),
-                  if (note != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, right: 12),
-                      child: Text(
-                        note!,
-                        style: AppText.manrope(
-                          13,
-                          color: AppColors.muted,
-                          lineHeight: 18,
+                  );
+                  final small = AppText.manrope(
+                    14,
+                    color: AppColors.muted,
+                    lineHeight: 19,
+                  );
+                  // Side by side, or the value under the name when the
+                  // user's text is large.
+                  if (value == null ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        name,
+                        if (note ?? value case final line?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2, right: 12),
+                            child: Text(line, style: small),
+                          ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth * 0.64,
+                        ),
+                        child: name,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          value!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: small,
                         ),
                       ),
-                    ),
-                ],
+                    ],
+                  );
+                },
               ),
             ),
-            if (value != null) ...[
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: AppText.manrope(14, color: AppColors.muted),
-                ),
-              ),
-            ],
             if (checked != null)
               ExcludeSemantics(
                 child: IgnorePointer(
@@ -657,6 +669,8 @@ class SettingsRow extends StatelessWidget {
     );
     return checked == null
         ? row
-        : MergeSemantics(child: Semantics(toggled: checked, child: row));
+        : MergeSemantics(
+            child: Semantics(toggled: checked, child: row),
+          );
   }
 }

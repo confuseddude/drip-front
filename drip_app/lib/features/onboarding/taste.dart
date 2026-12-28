@@ -19,11 +19,21 @@ String listed(List<String> items, {int max = 2}) {
   return '${items.take(max).join(', ')} and ${items.length - max} more';
 }
 
+/// [items] as they'd sit mid-sentence: "streetwear", but still "Y2K" and
+/// "Desi fusion".
+List<String> midSentence(Iterable<String> items) => [
+  for (final i in items)
+    if (i == 'Y2K' || i.startsWith('Desi')) i else i.toLowerCase(),
+];
+
+String capitalised(String s) =>
+    s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
 /// What the user has told us so far, as one line that grows with each answer:
 /// "Streetwear and vintage, in black and olive, for concerts". Null before
 /// there's anything to say.
 String? tasteLine(OnboardingState p) {
-  final styles = OnboardingData.styleLabels(p.moodIds, p.genres);
+  final styles = midSentence(OnboardingData.styleLabels(p.moodIds, p.genres));
   final colours = [
     for (final c in OnboardingData.colours)
       if (p.paletteIds.contains(c.id)) c.name.toLowerCase(),
@@ -46,8 +56,7 @@ String? tasteLine(OnboardingState p) {
     if (occasions.isNotEmpty) 'for ${listed(occasions)}',
   ];
   if (parts.isEmpty) return null;
-  final line = parts.join(', ');
-  return line[0].toUpperCase() + line.substring(1);
+  return capitalised(parts.join(', '));
 }
 
 /// Why this fit came up, from what's true of both the fit and the user. Null
@@ -79,8 +88,7 @@ String? whyThisFit(Outfit o, OnboardingState p) {
   }
   if (p.budgetSet && o.budgetBand == 'in') reasons.add('inside your budget');
   if (reasons.isEmpty) return null;
-  final line = reasons.take(2).join(', ');
-  return line[0].toUpperCase() + line.substring(1);
+  return capitalised(reasons.take(2).join(', '));
 }
 
 bool _near(int a, int b) {
@@ -251,18 +259,19 @@ class TasteStrip extends StatelessWidget {
     final line = tasteLine(picks);
     final photos = MoodPhotos.forPicks(picks);
     final d = Motion.dur(context, Motion.content);
-    final roomy = MediaQuery.textScalerOf(context).scale(1) < 1.6;
-    return AnimatedSize(
-      duration: d,
-      curve: Motion.out,
-      alignment: Alignment.bottomCenter,
-      child: line == null
-          ? const SizedBox(width: double.infinity)
-          : Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Row(
-                children: [
-                  if (roomy) ...[
+    // A reminder, not the question: it stays small so the answers have room.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: AnimatedSize(
+        duration: d,
+        curve: Motion.out,
+        alignment: Alignment.bottomCenter,
+        child: line == null
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Row(
+                  children: [
                     SizedBox(
                       width: 84,
                       height: 50,
@@ -280,33 +289,33 @@ class TasteStrip extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: AnimatedSwitcher(
-                        duration: d,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.centerLeft,
-                          children: [...previous, ?current],
-                        ),
-                        child: Text(
-                          line,
-                          key: ValueKey(line),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.manrope(
-                            14,
-                            weight: FontWeight.w600,
-                            lineHeight: 19,
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: AnimatedSwitcher(
+                          duration: d,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.centerLeft,
+                            children: [...previous, ?current],
+                          ),
+                          child: Text(
+                            line,
+                            key: ValueKey(line),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.manrope(
+                              14,
+                              weight: FontWeight.w600,
+                              lineHeight: 19,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 }

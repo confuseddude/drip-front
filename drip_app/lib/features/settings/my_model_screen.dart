@@ -87,12 +87,12 @@ class _MyModelScreenState extends ConsumerState<MyModelScreen> {
     ref.listen(userModelProvider, (_, next) {
       final m = next.value;
       if (m != null && !next.isLoading) _watch(m);
-    }, );
+    });
     final model = ref.watch(userModelProvider);
     return ShellPage(
       child: Column(
         children: [
-          const DripTopBar(title: 'MY PHOTOS AND MODEL', leading: BackGlyph()),
+          const DripTopBar(title: 'PHOTOS & MODEL', leading: BackGlyph()),
           Expanded(
             child: switch (model) {
               AsyncValue(:final value?) => ListView(
@@ -231,10 +231,7 @@ class _MyModelScreenState extends ConsumerState<MyModelScreen> {
     ];
   }
 
-  Widget _title(String t) => Semantics(
-    header: true,
-    child: Text(t, style: AppText.display(28, lineHeight: 32)),
-  );
+  Widget _title(String t) => BigTitle(t, size: 28);
 
   Widget _text(String t) => Padding(
     padding: const EdgeInsets.only(top: 8),
