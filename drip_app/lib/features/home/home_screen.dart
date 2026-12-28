@@ -162,19 +162,25 @@ class _HomeBody extends ConsumerWidget {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          const SliverToBoxAdapter(child: _Greeting()),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 620),
-                  child: pick == null
-                      ? const _NothingYet()
-                      : TodayPick(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Greeting(),
+                      if (pick == null)
+                        const _NothingYet()
+                      else
+                        TodayPick(
                           fit: pick,
                           onOpen: () => _openScroll(context, pick),
                         ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -254,13 +260,15 @@ class _Greeting extends ConsumerWidget {
     final first = name.isEmpty ? '' : name.split(' ').first;
     final hello = _hello(homeClock());
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
       child: Semantics(
         header: true,
         child: Text(
           first.isEmpty ? '$hello.' : '$hello, $first.',
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
+          textScaler: MediaQuery.textScalerOf(context)
+              .clamp(maxScaleFactor: 1.3),
           style: AppText.display(23, lineHeight: 28),
         ),
       ),
@@ -442,20 +450,17 @@ class _HomeSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screen = MediaQuery.sizeOf(context);
     return ShimmerScope(
       child: SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _Greeting(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Skeleton(
-                height: TodayPick.heightFor(screen),
-                radius: 30 * context.palette.roundness,
-              ),
+            Skeleton(
+              height: TodayPick.pictureHeight(MediaQuery.of(context)) + 176,
+              radius: 30 * context.palette.roundness,
             ),
           ],
         ),

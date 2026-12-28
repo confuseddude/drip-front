@@ -345,9 +345,12 @@ class _NoticeRow extends StatelessWidget {
                     color: AppColors.elevated,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.favorite_rounded,
-                    size: 18,
+                  child: Icon(
+                    (notice.path?.startsWith('/u') ?? false) ||
+                            notice.path == '/activity'
+                        ? Icons.person_rounded
+                        : Icons.checkroom_rounded,
+                    size: 19,
                     color: AppColors.cream,
                   ),
                 ),

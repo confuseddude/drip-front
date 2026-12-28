@@ -61,7 +61,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         dripImageFor(
           context,
           FitPicture.source(pick),
-          TodayPick.pictureWidth(MediaQuery.sizeOf(context)),
+          TodayPick.pictureWidth(MediaQuery.of(context)),
         ),
         context,
         onError: (_, _) {},

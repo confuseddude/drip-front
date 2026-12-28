@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/outfit.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_text.dart';
 import '../theme/app_theme.dart';
+import '../theme/contrast.dart';
 import 'drip_image.dart';
+import 'tap.dart';
 
 /// The ground a fit stands on. Fits used to bring their own pastel ground
 /// with them, which glared in a dark app; now the theme sets the room and the
@@ -90,6 +93,90 @@ class StageGround extends StatelessWidget {
           ),
         ),
         child: child,
+      ),
+    );
+  }
+}
+
+/// Keeps words legible over a photo that fills the stage: dark at the top
+/// edge and under the words at the foot.
+class StageShade extends StatelessWidget {
+  const StageShade({super.key, required this.colour});
+  final Color colour;
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    child: IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              colour.withValues(alpha: 0.72),
+              colour.withValues(alpha: 0),
+              colour.withValues(alpha: 0),
+              colour.withValues(alpha: 0.96),
+            ],
+            stops: const [0, 0.22, 0.5, 0.82],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The button on a stage: the theme's accent, or the stage's own ink where the
+/// accent would sink into it (cream on a paper ground). [quiet] is an outline.
+class StageButton extends StatelessWidget {
+  const StageButton(
+    this.label, {
+    super.key,
+    required this.tone,
+    required this.onTap,
+    this.accent = false,
+    this.quiet = false,
+    this.ink,
+  });
+  final String label;
+  final StageTone tone;
+  final VoidCallback onTap;
+  final bool accent;
+  final bool quiet;
+  final Color? ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final line = ink ?? tone.ink;
+    final loud = accent && contrastRatio(p.accent, tone.lift) >= 2;
+    final fill = loud ? p.accent : line;
+    return Tap(
+      onTap: onTap,
+      semanticLabel: label,
+      scale: 0.97,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: quiet ? null : fill,
+          borderRadius: BorderRadius.circular(16 * p.roundness),
+          border: quiet ? Border.all(color: line, width: 1.5) : null,
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: AppText.manrope(
+            15.5,
+            weight: FontWeight.w800,
+            color: quiet
+                ? line
+                : loud
+                ? p.onAccent
+                : tone.ground,
+          ),
+        ),
       ),
     );
   }

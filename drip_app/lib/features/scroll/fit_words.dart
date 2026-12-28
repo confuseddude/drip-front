@@ -12,10 +12,14 @@ class FitWords {
   const FitWords(this.fit);
   final Outfit fit;
 
-  /// The description, else what an older server knew about the colours, or
-  /// the creator's own line.
+  /// The creator's own line on theirs, else the description, else what an
+  /// older server knew about the colours.
   String get plain {
-    for (final s in [fit.description, fit.caption, fit.colourStory]) {
+    for (final s in [
+      if (fit.creator != null) fit.caption,
+      fit.description,
+      fit.colourStory,
+    ]) {
       final t = s?.trim() ?? '';
       if (t.isNotEmpty && t != fit.title) return t;
     }

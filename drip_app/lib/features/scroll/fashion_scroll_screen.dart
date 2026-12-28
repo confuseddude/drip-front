@@ -521,12 +521,12 @@ class _Scrim extends StatelessWidget {
       width: width,
       height: 48,
       padding: padding,
-      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: on ? AppColors.cream : AppColors.base.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(24 * context.palette.roundness),
       ),
-      child: child,
+      // As wide as its words, not as the row.
+      child: Center(widthFactor: width == null ? 1 : null, child: child),
     );
   }
 }
@@ -1474,7 +1474,10 @@ class _ReelSkeleton extends StatelessWidget {
               SizedBox(height: 12),
               Skeleton(width: 280, height: 13, radius: 6),
               SizedBox(height: 22),
-              Skeleton(height: 56, radius: 18),
+              SizedBox(
+                width: double.infinity,
+                child: Skeleton(height: 56, radius: 18),
+              ),
             ],
           ),
         ),

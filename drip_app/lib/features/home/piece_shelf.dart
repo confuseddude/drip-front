@@ -293,20 +293,22 @@ class _PieceCard extends ConsumerWidget {
             style: AppText.manrope(14, weight: FontWeight.w700),
           ),
           const SizedBox(height: 1),
-          Text.rich(
-            TextSpan(
-              text: piece.brand == null ? '' : '${piece.brand}  ',
-              children: [
-                if (piece.price > 0)
-                  TextSpan(
-                    text: formatPrice(piece.price),
-                    style: AppText.mono(12.5),
-                  ),
+          Row(
+            children: [
+              if (piece.price > 0) ...[
+                Text(formatPrice(piece.price), style: AppText.mono(12.5)),
+                const SizedBox(width: 7),
               ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.manrope(12.5, color: AppColors.muted),
+              if (piece.brand != null)
+                Flexible(
+                  child: Text(
+                    piece.brand!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.manrope(12.5, color: AppColors.muted),
+                  ),
+                ),
+            ],
           ),
           Row(
             children: [
@@ -314,6 +316,8 @@ class _PieceCard extends ConsumerWidget {
                 child: TextAction(
                   'Try on',
                   padding: EdgeInsets.zero,
+                  // Quiet: the screen's one loud button is on today's pick.
+                  color: AppColors.cream,
                   onTap: () => _tryOn(context, ref),
                 ).alignedStart,
               ),

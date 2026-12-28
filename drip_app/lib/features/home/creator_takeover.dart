@@ -99,120 +99,47 @@ class CreatorTakeover extends ConsumerWidget {
     final line = fit.caption?.trim().isNotEmpty ?? false
         ? fit.caption!.trim()
         : fit.description;
-    return SizedBox(
-      height: height,
-      child: StageGround(
-        tone: tone,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              top: photo ? 0 : 92,
-              bottom: photo ? 0 : 190,
-              child: Tap(
-                onTap: onOpen,
-                scale: 0.995,
-                semanticLabel: '${fit.title}, by ${maker.name}. Open it',
-                child: FitPicture(
-                  fit,
-                  logicalWidth: photo
-                      ? width
-                      : math.min(width, (height - 282) * 0.6),
-                ),
-              ),
-            ),
-            if (photo)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: 150,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          foot.withValues(alpha: 0.8),
-                          foot.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Positioned(
-              left: 20,
-              right: 20,
-              top: 20,
-              child: Tap(
-                onTap: () => context.push('/u/${maker.username}'),
-                semanticLabel:
-                    '${maker.isFollowing ? 'New from your people' : 'New on '
-                              'Drip'}. ${maker.name} made this. Open their '
-                    'profile',
-                scale: 0.985,
-                child: ExcludeSemantics(
-                  child: Row(
-                    children: [
-                      if (maker.avatarUrl?.isNotEmpty ?? false)
-                        DripAvatar(maker.avatarUrl!, size: 52)
-                      else
-                        _Initial(maker.name, ink: ink),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              maker.isFollowing
-                                  ? 'New from your people'
-                                  : 'New on Drip',
-                              style: AppText.manrope(
-                                13,
-                                color: ink.withValues(alpha: 0.8),
-                              ),
-                            ),
-                            Text(
-                              '${maker.name} made this',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.manrope(
-                                19,
-                                weight: FontWeight.w800,
-                                color: ink,
-                                lineHeight: 24,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [
-                      foot.withValues(alpha: 0.97),
-                      foot.withValues(alpha: 0),
-                    ],
-                    stops: const [0.6, 1],
-                  ),
-                ),
+    // What's left of the frame once the words are in.
+    final picture = (height - 300).clamp(240.0, 640.0);
+    return StageGround(
+      tone: tone,
+      child: Stack(
+        children: [
+          if (photo) ...[
+            Positioned.fill(child: FitPicture(fit, logicalWidth: width)),
+            StageShade(colour: foot),
+          ],
+          Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.5,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 56, 20, 24),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
+                      _Maker(maker: maker, ink: ink),
+                      const SizedBox(height: 14),
+                      Tap(
+                        onTap: onOpen,
+                        scale: 0.99,
+                        semanticLabel:
+                            '${fit.title}, by ${maker.name}. Open it',
+                        child: SizedBox(
+                          height: picture,
+                          width: double.infinity,
+                          child: photo
+                              ? null
+                              : FitPicture(
+                                  fit,
+                                  logicalWidth: math.min(width, picture * 0.6),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       Text(
                         fit.title,
                         maxLines: 2,
@@ -223,7 +150,7 @@ class CreatorTakeover extends ConsumerWidget {
                         const SizedBox(height: 6),
                         Text(
                           line,
-                          maxLines: 2,
+                          maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.manrope(
                             15,
@@ -233,84 +160,95 @@ class CreatorTakeover extends ConsumerWidget {
                         ),
                       ],
                       const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _TakeoverButton(
-                              'Make your own',
-                              ink: ink,
-                              ground: foot,
-                              filled: true,
-                              onTap: () => makeYourOwn(context, ref, fit),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _TakeoverButton(
-                              'Shop this fit',
-                              ink: ink,
-                              ground: foot,
-                              onTap: () => showShopSheet(
-                                context,
-                                fit,
-                                onFullBreakdown: () =>
-                                    context.push('/outfit/${fit.id}'),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: StageButton(
+                                'Make your own',
+                                tone: tone,
+                                ink: ink,
+                                onTap: () => makeYourOwn(context, ref, fit),
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: StageButton(
+                                'Shop this fit',
+                                tone: tone,
+                                ink: ink,
+                                quiet: true,
+                                onTap: () => showShopSheet(
+                                  context,
+                                  fit,
+                                  onFullBreakdown: () =>
+                                      context.push('/outfit/${fit.id}'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// The two ways on, in the frame's own ink so they belong to the picture
-/// (the screen's one accent button is above, on today's pick).
-class _TakeoverButton extends StatelessWidget {
-  const _TakeoverButton(
-    this.label, {
-    required this.ink,
-    required this.ground,
-    required this.onTap,
-    this.filled = false,
-  });
-  final String label;
+/// Who made it; opens their profile.
+class _Maker extends StatelessWidget {
+  const _Maker({required this.maker, required this.ink});
+  final FitCreator maker;
   final Color ink;
-  final Color ground;
-  final bool filled;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final news = maker.isFollowing ? 'New from your people' : 'New on Drip';
     return Tap(
-      onTap: onTap,
-      semanticLabel: label,
-      scale: 0.97,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: filled ? ink : null,
-          borderRadius: BorderRadius.circular(16 * context.palette.roundness),
-          border: Border.all(color: ink, width: 1.5),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: AppText.manrope(
-            15,
-            weight: FontWeight.w800,
-            color: filled ? ground : ink,
-          ),
+      onTap: () => context.push('/u/${maker.username}'),
+      semanticLabel: '$news. ${maker.name} made this. Open their profile',
+      scale: 0.985,
+      child: ExcludeSemantics(
+        child: Row(
+          children: [
+            if (maker.avatarUrl?.isNotEmpty ?? false)
+              DripAvatar(maker.avatarUrl!, size: 52)
+            else
+              _Initial(maker.name, ink: ink),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    news,
+                    style: AppText.manrope(
+                      13,
+                      color: ink.withValues(alpha: 0.8),
+                    ),
+                  ),
+                  Text(
+                    '${maker.name} made this',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.manrope(
+                      19,
+                      weight: FontWeight.w800,
+                      color: ink,
+                      lineHeight: 24,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
