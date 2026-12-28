@@ -108,7 +108,7 @@ class TryOnJob {
   /// Place in the user's own queue, 1 = next.
   final int? position;
 
-  /// Why it failed (`photo_no_person`, `blocked`, …), when the server says.
+  /// Why there's no picture (`blocked`, `photo_many_people`, `busy`…).
   final String? errorCode;
 
   bool get isFinished =>
