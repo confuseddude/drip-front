@@ -1,6 +1,7 @@
 import 'package:drip/app.dart';
 import 'package:drip/core/widgets/tap.dart';
 import 'package:drip/data/models/account.dart';
+import 'package:drip/data/models/meta.dart';
 import 'package:drip/data/models/tryon.dart';
 import 'package:drip/data/models/worn.dart';
 import 'package:drip/data/repositories/account_repository.dart';
@@ -205,6 +206,29 @@ void main() {
     expect(find.text('Kept to themselves'), findsOneWidget);
   });
 
+  testWidgets('photo studio: a free plan is told before the tap', (t) async {
+    final tryOns = MockTryOnRepository();
+    await open(t, '/photoshoot', account: _Plans('free'), tryOns: tryOns);
+    // The plain backdrop is an ordinary try-on, so it's open to everyone.
+    expect(find.text('Take the picture'), findsOneWidget);
+    await t.drag(find.byType(PageView), const Offset(-320, 0));
+    await settle(t);
+    expect(find.textContaining('come with Main Look'), findsOneWidget);
+    expect(find.text('See Main Look'), findsOneWidget);
+    expect(find.text('Take the picture'), findsNothing);
+    expect(tryOns.jobs, isEmpty);
+  });
+
+  testWidgets('photo studio: the plan that has it just takes the picture', (
+    t,
+  ) async {
+    await open(t, '/photoshoot', account: _Plans('pro'));
+    await t.drag(find.byType(PageView), const Offset(-320, 0));
+    await settle(t);
+    expect(find.text('Take the picture'), findsOneWidget);
+    expect(find.text('See Main Look'), findsNothing);
+  });
+
   testWidgets('a new profile invents nothing', (t) async {
     await open(t, '/me', account: _Fresh(), social: MockSocialRepository());
     expect(t.takeException(), isNull);
@@ -218,4 +242,26 @@ class _Fresh extends MockAccountRepository {
   @override
   Future<Account> me() async =>
       const Account(id: 'me', genCreditsRemaining: 3, username: 'newbie');
+}
+
+class _Plans extends MockAccountRepository {
+  _Plans(this.plan);
+  final String plan;
+
+  @override
+  Future<Account> me() async =>
+      Account(id: 'me', genCreditsRemaining: 3, planId: plan);
+
+  @override
+  Future<AppMeta> meta() async => AppMeta.fromJson({
+    'occasions': const [],
+    'scenes': const [
+      {'id': 'studio', 'label': 'Studio'},
+      {'id': 'cafe', 'label': 'Cafe'},
+    ],
+    'plans': const [
+      {'id': 'free', 'name': 'Drip'},
+      {'id': 'pro', 'name': 'Main Look'},
+    ],
+  });
 }

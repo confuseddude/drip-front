@@ -197,6 +197,10 @@ class _Me extends MockAccountRepository {
       MetaOption('studio', 'Studio', blurb: 'Seamless paper, one good light'),
       MetaOption('monsoon', 'Monsoon', blurb: 'Grey sky, green everything'),
     ],
+    plans: const [
+      DripPlan.free,
+      DripPlan(id: 'pro', name: 'Main Look', tryOnsPerMonth: 40),
+    ],
     currency: 'INR',
     genCreditsPerUser: 3,
   );
@@ -256,8 +260,9 @@ WardrobeItem _item(StudioPiece p, int i) => WardrobeItem(
   ],
 );
 
-final _account = Account(
+Account _account(String plan) => Account(
   id: 'me',
+  planId: plan,
   genCreditsRemaining: 3,
   username: 'vigsa',
   displayName: 'Vigsa',
@@ -408,6 +413,7 @@ Future<ProviderContainer> _open(
   Size size = const Size(390, 844),
   double text = 1,
   DripSkin? skin,
+  String plan = 'pro',
 }) async {
   // ignore: invalid_use_of_visible_for_testing_member
   SharedPreferences.setMockInitialValues({
@@ -431,7 +437,9 @@ Future<ProviderContainer> _open(
             sp,
             signedIn: true,
             account: _Me(
-              full ? _account : const Account(id: 'me', genCreditsRemaining: 3),
+              full
+                  ? _account(plan)
+                  : const Account(id: 'me', genCreditsRemaining: 3),
             ),
             outfits: _Outfits(
               full
@@ -596,6 +604,11 @@ void main() {
     await t.drag(find.byType(Slider), const Offset(120, 0));
     await _settle(t, 500);
     await _shot(t, 'photo_05_story_grain');
+  });
+
+  _group('free', (t) async {
+    final c = await _open(t, plan: 'free');
+    await _go(t, c, '/photoshoot', 'photo_06_free');
   });
 
   _group('profile', (t) async {
