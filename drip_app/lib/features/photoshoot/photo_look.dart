@@ -17,7 +17,7 @@ sealed class PhotoLook {
   const PhotoLook();
   String get id;
   String get title;
-  TryOnRequest inScene(String sceneId);
+  TryOnRequest inScene(String? sceneId);
 }
 
 class TriedLook extends PhotoLook {
@@ -28,7 +28,7 @@ class TriedLook extends PhotoLook {
   @override
   String get title => job.title ?? 'Your try-on';
   @override
-  TryOnRequest inScene(String sceneId) => TryOnRequest.restage(
+  TryOnRequest inScene(String? sceneId) => TryOnRequest.restage(
     job.id,
     title: job.title,
     image: job.outputUrl,
@@ -44,7 +44,7 @@ class SavedLook extends PhotoLook {
   @override
   String get title => fit.title;
   @override
-  TryOnRequest inScene(String sceneId) => TryOnRequest.fit(
+  TryOnRequest inScene(String? sceneId) => TryOnRequest.fit(
     fit.id,
     title: fit.title,
     image: fit.thumb,
@@ -60,7 +60,7 @@ class BuiltLook extends PhotoLook {
   @override
   String get title => fit.name;
   @override
-  TryOnRequest inScene(String sceneId) =>
+  TryOnRequest inScene(String? sceneId) =>
       TryOnRequest.userFit(fit.id, title: fit.name, sceneId: sceneId);
 }
 

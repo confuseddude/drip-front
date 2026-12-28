@@ -121,7 +121,7 @@ void main() {
       await t.tap(find.bySemanticsLabel('Studio'));
       await settle(t);
       expect(loc(container), '/studio');
-      expect(find.text('DRIP STUDIO'), findsOneWidget);
+      expect(find.text('Studio'), findsOneWidget);
       h.dispose();
     });
 
@@ -130,7 +130,7 @@ void main() {
       final h = t.ensureSemantics();
       await t.tap(find.bySemanticsLabel('Open the camera'));
       await settle(t);
-      expect(find.text('GARMENT CAPTURE'), findsOneWidget);
+      expect(find.text('Snap one piece'), findsOneWidget);
       h.dispose();
     });
 
@@ -235,7 +235,7 @@ void main() {
     testWidgets('swiping right on Home opens the camera', (t) async {
       await openHome(t);
       await swipe(t, const Offset(280, 430), 300);
-      expect(find.text('GARMENT CAPTURE'), findsOneWidget);
+      expect(find.text('Snap one piece'), findsOneWidget);
     });
 
     testWidgets('Home has no stories: Drip shares out instead', (t) async {
@@ -381,7 +381,7 @@ void main() {
     testWidgets('the theme bar switches the whole app and persists', (t) async {
       await boot(t);
       await settle(t, 1600);
-      container.read(routerProvider).go('/me');
+      container.read(routerProvider).go('/settings');
       await settle(t, 900);
       expect(container.read(savedSkinProvider), DripSkin.retroCyber);
       final target = tapLabelled('Aurora Cyan');

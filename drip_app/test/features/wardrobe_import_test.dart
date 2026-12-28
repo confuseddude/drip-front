@@ -84,24 +84,24 @@ void main() {
 
   testWidgets('the import starts with what works best', (t) async {
     await _boot(t, '/wardrobe/import');
-    expect(find.text('WELCOME TO YOUR WARDROBE'), findsOneWidget);
-    expect(find.text('JUST YOU'), findsOneWidget);
-    expect(find.text('MIRROR SELFIES'), findsOneWidget);
-    expect(find.text('CHOOSE UP TO 50 PHOTOS'), findsOneWidget);
+    expect(find.text('Your clothes, off your camera roll'), findsOneWidget);
+    expect(find.text('Just you'), findsOneWidget);
+    expect(find.text('Head to toe'), findsOneWidget);
+    expect(find.text('Choose up to 50 photos'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
   testWidgets('the wardrobe sorts by wear and shelves what is not worn', (
     t,
   ) async {
-    await _boot(t, '/wardrobe');
-    expect(find.text('NOT WORN LATELY'), findsOneWidget);
-    expect(find.textContaining('WORN 4×'), findsWidgets);
-    await t.tap(find.text('↕ NEWEST'));
+    await _boot(t, '/wardrobe?show=clothes');
+    expect(find.text('Not worn in a while'), findsOneWidget);
+    expect(find.textContaining('Worn 4 times'), findsWidgets);
+    await t.tap(find.text('Newest first'));
     await _settle(t, 3);
-    expect(find.text('↕ MOST WORN'), findsOneWidget);
+    expect(find.text('Most worn'), findsOneWidget);
     // Sorted, the grid is one list (and the shelf steps aside).
-    expect(find.text('NOT WORN LATELY'), findsNothing);
+    expect(find.text('Not worn in a while'), findsNothing);
     expect(t.takeException(), isNull);
   });
 
@@ -109,7 +109,7 @@ void main() {
     t,
   ) async {
     final (_, reports) = await _boot(t, '/wardrobe/item/w_puff');
-    final link = find.text('CUT-OUT LOOK OFF? REPORT IT');
+    final link = find.text('The cut-out looks off');
     await t.ensureVisible(link);
     await _settle(t, 2);
     await t.tap(link);

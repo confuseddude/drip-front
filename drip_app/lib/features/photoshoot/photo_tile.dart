@@ -38,6 +38,16 @@ class PhotoGrid extends StatelessWidget {
   }
 }
 
+/// A failed picture's reason, and that it didn't cost anything.
+String whyItFailed(String? code) => switch (code) {
+  'photo_no_person' => "We couldn't find you in your photo. Try another one",
+  'photo_many_people' => 'Your photo needs to be just you',
+  'photo_not_adult' => 'Try-ons are for adults only',
+  'photo_not_dressed' => 'Use a photo where you have clothes on',
+  'not_everyday_wear' => "This one can't be worn in a picture",
+  _ => "It didn't use up a try-on",
+};
+
 class PhotoTile extends ConsumerWidget {
   const PhotoTile(this.job, {super.key});
   final TryOnJob job;
@@ -119,8 +129,12 @@ class PhotoTile extends ConsumerWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  failed ? "It wasn't counted" : title,
-                  maxLines: 2,
+                  failed
+                      ? whyItFailed(job.errorCode)
+                      : (job.position ?? 0) > 1
+                      ? title
+                      : 'About half a minute',
+                  maxLines: failed ? 4 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.manrope(
                     13,

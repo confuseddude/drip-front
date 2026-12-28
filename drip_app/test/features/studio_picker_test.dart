@@ -56,25 +56,28 @@ void main() {
   testWidgets('the canvas fills the screen: no piece tray under it', (t) async {
     await openCanvas(t);
     expect(find.text('DRIP CATALOGUE'), findsNothing);
-    expect(find.text('+ ADD'), findsOneWidget);
-    expect(find.text('EXTRAS'), findsOneWidget);
+    // The sources sit under the canvas, one tap each.
+    for (final s in ['Saved', 'Wardrobe', 'Catalogue', 'Pin a pic']) {
+      expect(find.text(s), findsOneWidget, reason: s);
+    }
+    expect(find.text('Extras'), findsOneWidget);
   });
 
-  testWidgets('a + box opens the picker; PUT ON CANVAS wears the piece', (
+  testWidgets('a + box opens the picker; Put it on wears the piece', (
     t,
   ) async {
     await openCanvas(t);
-    await t.tap(find.text('TOP'));
+    await t.tap(find.text('Top'));
     await settle(t);
-    expect(find.text('ADD TOPS'), findsOneWidget);
+    expect(find.text('Add tops'), findsOneWidget);
     expect(find.byType(PageView), findsOneWidget);
 
-    await t.tap(find.text('PUT ON CANVAS'));
+    await t.tap(find.text('Put it on'));
     await settle(t);
     final top = container.read(studioProvider).worn['TOPS'];
     expect(top, isNotNull);
     expect(top!.category, 'TOPS');
-    expect(find.text('ADD TOPS'), findsNothing, reason: 'the sheet closes');
+    expect(find.text('Add tops'), findsNothing, reason: 'the sheet closes');
   });
 
   testWidgets('tapping a piece shows the side bar: resize, then take off', (
@@ -115,12 +118,12 @@ void main() {
     await tapTopPiece(t);
     await t.tap(find.byIcon(Icons.swap_horiz_rounded));
     await settle(t);
-    expect(find.text('SWAP TOPS'), findsOneWidget);
+    expect(find.text('Swap tops'), findsOneWidget);
     // It opens on the worn piece; swipe to another.
-    expect(find.text('TAKE OFF'), findsOneWidget);
+    expect(find.text('Take it off'), findsOneWidget);
     await t.drag(find.byType(PageView), const Offset(-240, 0));
     await settle(t);
-    await t.tap(find.text('SWAP IN'));
+    await t.tap(find.text('Swap it in'));
     await settle(t);
 
     final worn = container.read(studioProvider).worn;

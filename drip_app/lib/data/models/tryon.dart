@@ -86,6 +86,7 @@ class TryOnJob {
     this.outputUrl,
     this.createdAt,
     this.position,
+    this.errorCode,
   });
 
   final String id;
@@ -107,12 +108,15 @@ class TryOnJob {
   /// Place in the user's own queue, 1 = next.
   final int? position;
 
+  /// Why it failed (`photo_no_person`, `blocked`, …), when the server says.
+  final String? errorCode;
+
   bool get isFinished =>
       status != TryOnStatus.queued && status != TryOnStatus.running;
   bool get isReady => status == TryOnStatus.done && outputUrl != null;
 
-  /// Made in the photo studio, in a scene.
-  bool get isPhoto => kind == 'photo' || sceneId != null;
+  /// Made in the photo studio. A plain try-on has the `studio` backdrop.
+  bool get isPhoto => kind == 'photo';
 
   factory TryOnJob.fromJson(Map<String, dynamic> json) => TryOnJob(
     id: '${json['id'] ?? json['jobId']}',
@@ -129,6 +133,7 @@ class TryOnJob {
     outputUrl: json['outputUrl'] as String?,
     createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
     position: (json['position'] as num?)?.toInt(),
+    errorCode: json['errorCode'] as String?,
   );
 }
 

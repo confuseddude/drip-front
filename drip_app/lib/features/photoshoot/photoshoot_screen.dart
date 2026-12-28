@@ -55,7 +55,13 @@ class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
     setState(() => _busy = true);
     int count() => ref.read(tryOnQueueProvider).value?.jobs.length ?? 0;
     final before = count();
-    await startTryOn(context, ref, look.inScene(scene.id));
+    final free = ref.read(accountProvider).value?.planId == DripPlan.free.id;
+    await startTryOn(
+      context,
+      ref,
+      // Without the photo studio in their plan it goes as a plain try-on.
+      look.inScene(free && scene.id == 'studio' ? null : scene.id),
+    );
     if (!mounted) return;
     setState(() => _busy = false);
     if (count() <= before) return;
@@ -85,6 +91,8 @@ class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
     final scene =
         scenes.where((s) => s.id == _sceneId).firstOrNull ?? scenes.firstOrNull;
     final left = queue.value?.allowance;
+    final plan = scene == null ? null : _planFor(meta.value, look, scene);
+    final tried = look is TriedLook ? look : looks.tried.firstOrNull;
 
     return Scaffold(
       backgroundColor: context.palette.ground,
@@ -168,19 +176,48 @@ class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        PillButton(
-                          look == null
-                              ? 'Pick what to wear'
-                              : 'Take the picture',
-                          kind: PillKind.accent,
-                          expand: true,
-                          height: 54,
-                          busy: _busy,
-                          onTap: () => look == null
-                              ? _pickLook(looks, look)
-                              : _shoot(look, scene),
-                        ),
-                        if (left != null && left.limit > 0)
+                        if (plan != null) ...[
+                          Text(
+                            'Pictures in a place like this come with '
+                            '${plan.name}. Editing your try-ons is free.',
+                            style: AppText.manrope(
+                              15,
+                              weight: FontWeight.w700,
+                              lineHeight: 21,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          PillButton(
+                            'See ${plan.name}',
+                            kind: PillKind.accent,
+                            expand: true,
+                            height: 54,
+                            onTap: () => context.push('/plans'),
+                          ),
+                          if (tried != null) ...[
+                            const SizedBox(height: 10),
+                            PillButton(
+                              'Edit a try-on instead',
+                              expand: true,
+                              onTap: () => context.push(
+                                '/photoshoot/edit/${tried.job.id}',
+                              ),
+                            ),
+                          ],
+                        ] else
+                          PillButton(
+                            look == null
+                                ? 'Pick what to wear'
+                                : 'Take the picture',
+                            kind: PillKind.accent,
+                            expand: true,
+                            height: 54,
+                            busy: _busy,
+                            onTap: () => look == null
+                                ? _pickLook(looks, look)
+                                : _shoot(look, scene),
+                          ),
+                        if (plan == null && left != null && left.limit > 0)
                           Padding(
                             padding: const EdgeInsets.only(top: 10),
                             child: Text(
@@ -224,6 +261,17 @@ class _PhotoshootScreenState extends ConsumerState<PhotoshootScreen> {
         ),
       ),
     );
+  }
+
+  /// The plan a picture of [look] in [scene] needs, or null when the user's
+  /// own plan covers it. The plain studio backdrop is an ordinary try-on, so
+  /// everyone has it; every other place, and moving a finished try-on
+  /// somewhere else, comes with the second plan.
+  DripPlan? _planFor(AppMeta? meta, PhotoLook? look, MetaOption scene) {
+    if (scene.id == 'studio' && look is! TriedLook) return null;
+    final account = ref.watch(accountProvider).value;
+    if (account == null || account.planId != DripPlan.free.id) return null;
+    return meta?.plans.where((p) => p.id == 'pro').firstOrNull;
   }
 
   /// Tall enough to feel the place, short enough that the button shows.
