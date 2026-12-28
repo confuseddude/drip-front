@@ -59,62 +59,100 @@ class _ShareFitSheetState extends State<ShareFitSheet> {
 
   Future<void> _whatsApp() async {
     Haptics.commit();
-    final ok = await launchUrl(
-      Uri.parse('https://wa.me/?text=${Uri.encodeComponent(_text)}'),
-      mode: LaunchMode.externalApplication,
-    );
-    if (!ok) await _system();
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        Uri.parse('https://wa.me/?text=${Uri.encodeComponent(_text)}'),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      // Nothing on this phone opens it: the share sheet will do.
+    }
+    if (!opened) await _system();
   }
 
   Future<void> _copy() async {
     Haptics.commit();
     await Clipboard.setData(ClipboardData(text: _url));
-    _done('Link copied');
+    _done('Link copied.');
   }
 
   Future<void> _system() async {
     Haptics.commit();
-    final origin = _origin();
-    await SharePlus.instance.share(
-      ShareParams(
-        text: _text,
-        subject: '${_fit.title} on Drip',
-        sharePositionOrigin: origin,
-      ),
-    );
+    await _send(ShareParams(text: _text, subject: '${_fit.title} on Drip'));
   }
 
-  /// The story card as a 1080×1920 picture, shared with the link as its
-  /// caption: Instagram and Snapchat pick it up from the share sheet.
-  Future<void> _storyCard() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    Haptics.commit();
+  /// Hands [params] to the phone's share sheet. If there isn't one to open,
+  /// the link is on the clipboard and the user is told.
+  Future<void> _send(ShareParams params) async {
     try {
-      final boundary =
-          _card.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final size = boundary.size;
-      final image = await boundary.toImage(pixelRatio: 1080 / size.width);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      if (bytes == null) throw const FileSystemException('no image');
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/drip-${shareId(_fit.id)}.png');
-      await file.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
-      if (!mounted) return;
       await SharePlus.instance.share(
         ShareParams(
-          files: [XFile(file.path, mimeType: 'image/png')],
-          text: _text,
+          text: params.text,
+          subject: params.subject,
+          files: params.files,
           sharePositionOrigin: _origin(),
         ),
       );
     } catch (_) {
-      // A card that can't be drawn still leaves the link.
-      await _system();
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      await Clipboard.setData(ClipboardData(text: _url));
+      _done("Couldn't open sharing, so the link is copied instead.");
     }
+  }
+
+  /// Shows the story card, waits until its picture is really on it, then
+  /// shares it at 1080×1920. Instagram drops captions, so the link is copied
+  /// for the link sticker.
+  Future<void> _storyCard() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _story = true;
+    });
+    Haptics.commit();
+    XFile? card;
+    try {
+      card = await _drawCard();
+    } catch (_) {
+      // A card that can't be drawn still leaves the link.
+    }
+    if (!mounted) return;
+    if (card == null) {
+      await _system();
+    } else {
+      await Clipboard.setData(ClipboardData(text: _url));
+      await _send(ShareParams(files: [card], text: _text));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<XFile> _drawCard() async {
+    // Captured before the picture had decoded, the card came out blank.
+    await precacheImage(
+      dripImageProvider(_fit.image),
+      context,
+      onError: (e, _) => throw FileSystemException('no picture: $e'),
+    ).timeout(const Duration(seconds: 12));
+    // Its ground colour fades in when the server didn't send one.
+    if (_fit.tint == null) {
+      await Future<void>.delayed(Motion.content + Motion.quick);
+    }
+    WidgetsBinding.instance.scheduleFrame();
+    await WidgetsBinding.instance.endOfFrame;
+    WidgetsBinding.instance.scheduleFrame();
+    await WidgetsBinding.instance.endOfFrame;
+    final boundary =
+        _card.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(
+      pixelRatio: 1080 / boundary.size.width,
+    );
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (bytes == null) throw const FileSystemException('no image');
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/drip-${shareId(_fit.id)}.png');
+    await file.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
+    return XFile(file.path, mimeType: 'image/png');
   }
 
   Rect? _origin() {
@@ -130,19 +168,15 @@ class _ShareFitSheetState extends State<ShareFitSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Text('SEND THIS FIT', style: AppText.display(17)),
-              ),
-              Text('ONE TAP', style: AppText.mono(10, color: AppColors.muted)),
-            ],
-          ),
+          Text('Send this fit', style: AppText.display(20)),
           const SizedBox(height: 14),
-          AnimatedSwitcher(
-            duration: Motion.dur(context, Motion.quick),
+          // One at a time (never cross-faded: the card is captured by its key).
+          TweenAnimationBuilder<double>(
+            key: ValueKey(_story),
+            tween: Tween(begin: 0, end: 1),
+            duration: Motion.dur(context, Motion.nav),
+            curve: Motion.out,
+            builder: (_, t, child) => Opacity(opacity: t, child: child),
             child: _story
                 ? _StoryPreview(
                     key: const ValueKey('story'),
@@ -178,13 +212,7 @@ class _ShareFitSheetState extends State<ShareFitSheet> {
                 bg: const Color(0xFFE1306C),
                 icon: Icons.amp_stories_rounded,
                 busy: _busy,
-                onTap: () {
-                  if (!_story) setState(() => _story = true);
-                  // Let the card paint before it's captured.
-                  WidgetsBinding.instance.addPostFrameCallback(
-                    (_) => _storyCard(),
-                  );
-                },
+                onTap: _storyCard,
               ),
               _Target(
                 label: 'Copy link',
@@ -202,14 +230,31 @@ class _ShareFitSheetState extends State<ShareFitSheet> {
           ),
           const SizedBox(height: 14),
           Text(
-            'The link opens the fit in Drip, or its page with every piece '
-            'for friends without the app.',
-            style: AppText.manrope(12, color: AppColors.muted, lineHeight: 17),
+            'It opens in Drip. Friends without the app get a page with every '
+            'piece.',
+            style: AppText.manrope(13, color: AppColors.muted, lineHeight: 19),
           ),
         ],
       ),
     );
   }
+}
+
+/// The fit's own ground colour: the server's, or read off the picture when an
+/// older server didn't send one.
+class _Tinted extends StatelessWidget {
+  const _Tinted({required this.outfit, required this.builder});
+  final Outfit outfit;
+  final Widget Function(BuildContext context, Color tint) builder;
+
+  @override
+  Widget build(BuildContext context) => outfit.tint == null
+      ? ImageTint(
+          image: outfit.image,
+          fallback: AppColors.cream,
+          builder: builder,
+        )
+      : builder(context, Color(outfit.tint!));
 }
 
 /// How the link unfurls in a chat: the fit on its own colour, the Drip mark,
@@ -229,9 +274,8 @@ class _LinkPreview extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ImageTint(
-              image: outfit.image,
-              fallback: AppColors.cream,
+            _Tinted(
+              outfit: outfit,
               builder: (context, tint) => Container(
                 height: 150,
                 color: tint,
@@ -256,7 +300,7 @@ class _LinkPreview extends StatelessWidget {
                           [
                             if (n > 0) '$n ${n == 1 ? 'piece' : 'pieces'}',
                             if (outfit.price > 0) formatPrice(outfit.price),
-                          ].join(' · '),
+                          ].join(', '),
                         ),
                       ),
                   ],
@@ -289,7 +333,7 @@ class _LinkPreview extends StatelessWidget {
                     url.replaceFirst(RegExp(r'^https?://'), ''),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppText.mono(10, color: AppColors.cyan),
+                    style: AppText.manrope(12, color: AppColors.cyan),
                   ),
                 ],
               ),
@@ -314,9 +358,8 @@ class _StoryPreview extends StatelessWidget {
       children: [
         RepaintBoundary(
           key: card,
-          child: ImageTint(
-            image: outfit.image,
-            fallback: AppColors.cream,
+          child: _Tinted(
+            outfit: outfit,
             builder: (context, tint) {
               final ink = inkOn(tint);
               return Container(
@@ -345,7 +388,7 @@ class _StoryPreview extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      outfit.title.toUpperCase(),
+                      outfit.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppText.display(10, color: ink, lineHeight: 11),
@@ -385,8 +428,8 @@ class _StoryPreview extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'For Instagram and Snapchat stories. Add the link sticker '
-                'there, and the link is already copied in the caption.',
+                'For Instagram and Snapchat. The link is copied too: paste it '
+                'into a link sticker.',
                 style: AppText.manrope(
                   12.5,
                   color: AppColors.muted,
@@ -450,7 +493,7 @@ class _Toggle extends StatelessWidget {
         scale: 0.98,
         child: AnimatedContainer(
           duration: Motion.dur(context, Motion.quick),
-          height: 38,
+          constraints: const BoxConstraints(minHeight: 48),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: on ? AppColors.cream : AppColors.transparent,
@@ -459,7 +502,7 @@ class _Toggle extends StatelessWidget {
           child: Text(
             label,
             style: AppText.manrope(
-              12.5,
+              14,
               weight: FontWeight.w800,
               color: on ? AppColors.base : AppColors.muted,
             ),
@@ -530,7 +573,7 @@ class _Target extends StatelessWidget {
             Text(
               label,
               maxLines: 1,
-              style: AppText.manrope(11.5, weight: FontWeight.w700),
+              style: AppText.manrope(12.5, weight: FontWeight.w700),
             ),
           ],
         ),

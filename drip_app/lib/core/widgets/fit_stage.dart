@@ -129,13 +129,21 @@ class FitPicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layer = fit.imageLayer;
+    if (!fit.isCollage) {
+      return DripImage(
+        fit.image,
+        logicalWidth: logicalWidth,
+        alignment: Alignment.topCenter,
+        backdrop: false,
+        semanticLabel: semanticLabel,
+      );
+    }
     final print = _Print(
       image: small ? fit.thumb : fit.image,
       logicalWidth: logicalWidth,
       semanticLabel: semanticLabel,
-      dim: fit.isCollage,
     );
-    if (!fit.isCollage || layer == null || layer.isEmpty) return print;
+    if (layer == null || layer.isEmpty) return print;
     return DripImage(
       layer,
       fit: BoxFit.contain,
@@ -147,42 +155,100 @@ class FitPicture extends StatelessWidget {
   }
 }
 
+/// Builds with the shape (width / height) of [image], once it has decoded.
+/// Flat-lays are 1080 × 1800; older ones aren't always.
+class PictureAspect extends StatefulWidget {
+  const PictureAspect({
+    super.key,
+    required this.image,
+    required this.logicalWidth,
+    required this.builder,
+  });
+  final String image;
+  final double logicalWidth;
+  final Widget Function(BuildContext context, double aspect) builder;
+
+  @override
+  State<PictureAspect> createState() => _PictureAspectState();
+}
+
+class _PictureAspectState extends State<PictureAspect> {
+  double _aspect = 1080 / 1800;
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener((info, _) {
+    final a = info.image.width / info.image.height;
+    info.dispose();
+    if (mounted && (a - _aspect).abs() > 0.005) setState(() => _aspect = a);
+  }, onError: (_, _) {});
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(PictureAspect old) {
+    super.didUpdateWidget(old);
+    if (old.image != widget.image) _resolve();
+  }
+
+  void _resolve() {
+    if (widget.image.isEmpty) return;
+    final next = dripImageFor(
+      context,
+      widget.image,
+      widget.logicalWidth,
+    ).resolve(createLocalImageConfiguration(context));
+    if (next.key == _stream?.key) return;
+    _stream?.removeListener(_listener);
+    _stream = next..addListener(_listener);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _aspect);
+}
+
+/// The flat-lay as a print: whole, rounded, its bright ground turned down.
 class _Print extends StatelessWidget {
   const _Print({
     required this.image,
     required this.logicalWidth,
     required this.semanticLabel,
-    required this.dim,
   });
   final String image;
   final double logicalWidth;
   final String? semanticLabel;
-  final bool dim;
 
   @override
-  Widget build(BuildContext context) {
-    final picture = DripImage(
-      image,
-      logicalWidth: logicalWidth,
-      backdrop: false,
-      semanticLabel: semanticLabel,
-    );
-    return Center(
+  Widget build(BuildContext context) => PictureAspect(
+    image: image,
+    logicalWidth: logicalWidth,
+    builder: (context, aspect) => Center(
       child: AspectRatio(
-        aspectRatio: 1080 / 1800,
+        aspectRatio: aspect,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20 * context.palette.roundness),
-          child: dim
-              ? ColorFiltered(
-                  colorFilter: const ColorFilter.mode(
-                    FitPicture._dusk,
-                    BlendMode.multiply,
-                  ),
-                  child: picture,
-                )
-              : picture,
+          child: ColorFiltered(
+            colorFilter: const ColorFilter.mode(
+              FitPicture._dusk,
+              BlendMode.multiply,
+            ),
+            child: DripImage(
+              image,
+              logicalWidth: logicalWidth,
+              backdrop: false,
+              semanticLabel: semanticLabel,
+            ),
+          ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
