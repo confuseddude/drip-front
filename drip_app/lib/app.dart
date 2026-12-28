@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +11,7 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_text.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/drip_skin.dart';
+import 'core/widgets/drip_picture.dart';
 import 'core/widgets/overlays.dart';
 import 'core/widgets/theme_backdrop.dart';
 import 'data/providers.dart';
@@ -26,14 +29,17 @@ class DripApp extends ConsumerStatefulWidget {
 
 class _DripAppState extends ConsumerState<DripApp> {
   bool _built = false;
+  Timer? _tidy;
+
+  @override
+  void dispose() {
+    _tidy?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
-    // Notifications open where they point (the wardrobe, for an import).
-    ref
-        .read(notificationsProvider)
-        .init(onOpen: (payload) => ref.read(routerProvider).go('/$payload'));
     // Errors from here on go out as `[auto]` reports, named by the route on
     // screen (its template, never real ids).
     final auth = ref.read(authRepositoryProvider);
@@ -46,11 +52,18 @@ class _DripAppState extends ConsumerState<DripApp> {
       screen: () =>
           ref.read(routerProvider).routerDelegate.currentConfiguration.fullPath,
     );
-    // A gallery import still running from last time carries on.
+    // The rest waits until something is on screen.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(sessionProvider).signedIn) {
+      if (!mounted) return;
+      // Notifications open where they point (the wardrobe, for an import).
+      ref
+          .read(notificationsProvider)
+          .init(onOpen: (payload) => ref.read(routerProvider).go('/$payload'));
+      // A gallery import still running from last time carries on.
+      if (ref.read(sessionProvider).signedIn) {
         ref.read(wardrobeImportProvider.notifier).resume();
       }
+      _tidy = Timer(const Duration(seconds: 8), PictureStore.trim);
     });
   }
 

@@ -45,7 +45,7 @@ import '../hints/hints.dart';
 /// small glass element, so the photograph stays the hero. A post's details
 /// stay folded away until its caption is tapped.
 class FashionScrollScreen extends ConsumerStatefulWidget {
-  const FashionScrollScreen({super.key, this.startId, this.occasion});
+  const FashionScrollScreen({super.key, this.startId, this.occasion, this.brand});
 
   /// Fit to open on (from Home). Null starts at the top of the feed.
   final String? startId;
@@ -53,6 +53,9 @@ class FashionScrollScreen extends ConsumerStatefulWidget {
   /// Only fits that suit this occasion (an `Occasions` id), from Home's
   /// occasion cards. Null is the full feed.
   final String? occasion;
+
+  /// Only fits from this brand (a brand id from `/meta`). Null is every brand.
+  final String? brand;
 
   @override
   ConsumerState<FashionScrollScreen> createState() =>
@@ -69,7 +72,7 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
   /// The feed this Scroll reads: the full one, or an occasion's.
   late final _feedProvider = scrollFeedProvider((
     occasion: widget.occasion,
-    brand: null,
+    brand: widget.brand,
   ));
 
   PageController? _pc;

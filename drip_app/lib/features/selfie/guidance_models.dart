@@ -41,7 +41,11 @@ class FrameStats {
 /// Coordinates follow the picture as displayed. [yawDeg] is positive when the
 /// face is turned toward the right side of the screen.
 class FaceGeometry {
-  const FaceGeometry({required this.box, this.rollDeg = 0, this.yawDeg = 0});
+  const FaceGeometry({
+    required this.box,
+    this.rollDeg = 0,
+    this.yawDeg = 0,
+  });
 
   /// Face bounding box, normalised to 0 … 1 of the frame.
   final Rect box;

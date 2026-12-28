@@ -148,14 +148,17 @@ class PhotographerGuidanceEngine implements SelfieGuidanceEngine {
     final tips = intent.poseTips;
     final cycle = poseFor + poseGap;
     final t = elapsed - perfectFor;
-    final index =
-        (_poseIndex + t.inMilliseconds ~/ cycle.inMilliseconds) % tips.length;
+    final index = (_poseIndex + t.inMilliseconds ~/ cycle.inMilliseconds) %
+        tips.length;
     final within = t.inMilliseconds % cycle.inMilliseconds;
     if (within >= poseFor.inMilliseconds) {
       _shown = null;
       return null;
     }
-    return _show(Guidance('pose$index', tips[index], GuidanceTone.pose), now);
+    return _show(
+      Guidance('pose$index', tips[index], GuidanceTone.pose),
+      now,
+    );
   }
 
   // ── detection ────────────────────────────────────────────────────────────

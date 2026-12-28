@@ -31,9 +31,9 @@ Future<void> _start() async {
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
-  await SystemChrome.setPreferredOrientations(const [
+  SystemChrome.setPreferredOrientations(const [
     DeviceOrientation.portraitUp,
-  ]);
+  ]).ignore();
 
   // Android's system Photo Picker: the user picks, the app sees only those
   // photos, and no gallery permission is ever asked for (Google Play's photo
@@ -48,11 +48,14 @@ Future<void> _start() async {
 
   // Supabase is only for sign-in (session storage + token refresh); the app
   // talks to the Drip API for everything else.
-  await Supabase.initialize(
-    url: Env.supabaseUrl,
-    publishableKey: Env.supabasePublishableKey,
-  );
-  final prefs = await SharedPreferences.getInstance();
+  // Read alongside the saved preferences: neither waits for the other.
+  final (_, prefs) = await (
+    Supabase.initialize(
+      url: Env.supabaseUrl,
+      publishableKey: Env.supabasePublishableKey,
+    ),
+    SharedPreferences.getInstance(),
+  ).wait;
 
   runApp(
     ProviderScope(
