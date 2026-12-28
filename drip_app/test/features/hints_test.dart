@@ -95,9 +95,9 @@ void main() {
     go('/home');
     await settle(t, 4000);
     expect(find.text(text('home.camera')), findsNothing);
-    // The next tip in line that's on screen (the tools sit below today's
-    // pick, so it's the one about swiping the bar).
-    expect(find.text(text('nav.swipe')), findsOneWidget);
+    // The next tip in line: what's under the bell.
+    expect(find.text(text('home.tools')), findsOneWidget);
+    expect(find.text(text('nav.swipe')), findsNothing);
   });
 
   testWidgets('left alone, a tip fades by itself and counts as seen', (

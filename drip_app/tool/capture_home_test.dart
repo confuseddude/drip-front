@@ -217,7 +217,6 @@ class _Account extends MockAccountRepository {
       scenes: m.scenes,
       currency: m.currency,
       genCreditsPerUser: m.genCreditsPerUser,
-  brands: m.brands,
       plans: m.plans,
       shoppingApps: m.shoppingApps,
       brands: [

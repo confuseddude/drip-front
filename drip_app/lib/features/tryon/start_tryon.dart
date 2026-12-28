@@ -40,7 +40,10 @@ Future<void> beginTryOn(
   }
   // Known to be missing a photo or a yes: ask straight away instead of
   // waiting for the server to say so.
-  if (_needsSetup(c)) return _setUp(app, c, request);
+  if (await _needsSetup(c)) {
+    if (app.mounted) await _setUp(app, c, request);
+    return;
+  }
   try {
     await c.read(tryOnQueueProvider.notifier).enqueue(request);
   } on ApiException catch (e) {
@@ -48,12 +51,24 @@ Future<void> beginTryOn(
   }
 }
 
-bool _needsSetup(ProviderContainer c) {
+Future<bool> _needsSetup(ProviderContainer c) async {
   final account = c.read(accountProvider).value;
-  final model = c.read(userModelProvider).value ?? account?.model;
-  if (model == null) return false; // Not known: the server decides.
-  if (model.isReady || model.isBuilding) return false;
-  return model.photoCount == 0 || !(account?.hasConsented ?? true);
+  bool missing(UserModel? m) {
+    if (m == null) return false; // Not known: the server decides.
+    if (m.isReady || m.isBuilding) return false;
+    return m.photoCount == 0 || !(account?.hasConsented ?? true);
+  }
+
+  final known = c.read(userModelProvider).value;
+  if (known != null) return missing(known);
+  if (!missing(account?.model)) return false;
+  // The account was read at launch, and a photo may have been added since:
+  // make sure before asking for one.
+  try {
+    return missing(await c.read(userModelProvider.future));
+  } catch (_) {
+    return true;
+  }
 }
 
 Future<void> _setUp(

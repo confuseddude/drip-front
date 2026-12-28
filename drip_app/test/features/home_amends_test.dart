@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:drip/core/widgets/tap.dart';
+import 'package:drip/data/api/api_client.dart';
 import 'package:drip/data/models/notice.dart';
+import 'package:drip/data/providers.dart';
 import 'package:drip/data/repositories/feed_repository.dart';
 import 'package:drip/data/repositories/wishlist_repository.dart';
 import 'package:drip/features/home/feed_controller.dart';
@@ -44,7 +48,12 @@ void main() {
     expect(find.text("Today's pick"), findsOneWidget);
     expect(find.text('Your tools'), findsNothing);
     for (var i = 0; i < 14; i++) {
-      for (final gone in ['The board', 'Your tools', 'New from your people']) {
+      for (final gone in [
+        'The board',
+        'Your tools',
+        'New from your people',
+        'New on Drip',
+      ]) {
         expect(find.textContaining(gone), findsNothing, reason: gone);
       }
       await t.drag(find.byType(CustomScrollView).first, const Offset(0, -300));
@@ -75,7 +84,8 @@ void main() {
       feed: MockFeedRepository(outfits: [apiFit('one'), creatorFit]),
     );
     await scrollHomeTo(t, find.text('Make your own'));
-    expect(find.text('New from your people'), findsOneWidget);
+    // Not followed by them, so it doesn't claim to be from their people.
+    expect(find.text('New on Drip'), findsOneWidget);
     expect(find.text('Maker made this'), findsOneWidget);
     expect(find.text('Shop this fit'), findsOneWidget);
     await t.tap(find.text('Make your own'));
@@ -98,7 +108,7 @@ void main() {
       ],
     );
     final c = await bootApp(t, feed: feed);
-    await t.tap(tapNamed('Notifications and tools').first);
+    await t.tap(find.bySemanticsLabel(RegExp('Notifications and tools')));
     await settle(t);
     expect(find.text('Maker follows you now'), findsOneWidget);
     for (final tool in [
@@ -172,4 +182,70 @@ void main() {
     expect(both, isNot(contains('b')));
     await end(t);
   });
+
+  testWidgets("last time's feed shows at once, then the new one takes over", (
+    t,
+  ) async {
+    // The first launch keeps its feed on the phone, without private pictures.
+    final feed = _ServerFeed(['old']);
+    final first = await bootApp(t, feed: feed);
+    final prefs = first.read(sharedPreferencesProvider);
+    final kept = prefs.getString('feed.last')!;
+    expect(kept, contains('Fit old'));
+    expect(kept, isNot(contains('token=')));
+    await end(t);
+
+    final slow = _ServerFeed(['new'], wait: const Duration(seconds: 5));
+    await bootApp(t, feed: slow, prefs: {'feed.last': kept});
+    expect(find.text('Fit old'), findsOneWidget);
+    await settle(t, 5000);
+    expect(find.text('Fit new'), findsOneWidget);
+    expect(find.text('Fit old'), findsNothing);
+    await end(t);
+  });
+
+  testWidgets('offline, the kept feed stays instead of an error', (t) async {
+    final kept = jsonEncode({
+      'items': [_ServerFeed.json('old')],
+    });
+    await bootApp(
+      t,
+      feed: _ServerFeed(const [], offline: true),
+      prefs: {'feed.last': kept},
+    );
+    await settle(t, 1000);
+    expect(find.text('Fit old'), findsOneWidget);
+    await end(t);
+  });
+}
+
+class _ServerFeed extends MockFeedRepository {
+  _ServerFeed(
+    this.ids, {
+    this.wait = const Duration(milliseconds: 100),
+    this.offline = false,
+  });
+  final List<String> ids;
+  final Duration wait;
+  final bool offline;
+
+  static Map<String, dynamic> json(String id) => {
+    'id': id,
+    'title': 'Fit $id',
+    'image': 'assets/images/builder_model.jpg',
+    'wornImage': 'https://x/me.webp?token=secret',
+  };
+
+  @override
+  Future<FeedPage> page({
+    String? cursor,
+    String? occasion,
+    String? brand,
+  }) async {
+    await Future<void>.delayed(wait);
+    if (offline) throw const ApiException(0, 'offline');
+    return FeedPage.fromJson({
+      'items': [for (final id in ids) json(id)],
+    });
+  }
 }

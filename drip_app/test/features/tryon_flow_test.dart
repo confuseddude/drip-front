@@ -278,7 +278,7 @@ void main() {
       await settle(t);
       expect(find.text('Delete this picture?'), findsOneWidget);
       expect(repo.jobs, hasLength(1));
-      await t.tap(find.text('Delete').last);
+      await t.tap(find.text('DELETE'));
       await settle(t);
       expect(repo.jobs, isEmpty);
       await end(t);

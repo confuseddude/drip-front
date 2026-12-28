@@ -3,7 +3,6 @@ import 'package:drip/core/platform/app_icon.dart';
 import 'package:drip/core/theme/app_colors.dart';
 import 'package:drip/core/theme/app_text.dart';
 import 'package:drip/core/theme/drip_skin.dart';
-import 'package:drip/core/widgets/fit_stage.dart';
 import 'package:drip/core/widgets/tap.dart';
 import 'package:drip/data/mock/mock_content.dart';
 import 'package:drip/data/providers.dart';
@@ -267,7 +266,7 @@ void main() {
       await settle(t, 1600);
       container.read(routerProvider).go('/scroll?id=o_gray');
       await settle(t, 900);
-      expect(find.text('Gray Overcoat'), findsOneWidget);
+      expect(find.text('GRAY OVERCOAT'), findsOneWidget);
     });
 
     testWidgets('double-tap likes with feedback', (t) async {
@@ -276,7 +275,7 @@ void main() {
       container.read(routerProvider).go('/scroll?id=o_gray');
       await settle(t, 900);
       expect(container.read(fitMarksProvider).isLiked('o_gray'), isFalse);
-      final centre = t.getCenter(find.byType(FitPicture).first);
+      final centre = t.getCenter(find.byType(PageView));
       await t.tapAt(centre);
       await t.pump(const Duration(milliseconds: 60));
       await t.tapAt(centre);
@@ -339,7 +338,7 @@ void main() {
       await settle(t, 900);
       await t.fling(find.byType(PageView), const Offset(0, -400), 1800);
       await settle(t, 1200);
-      expect(find.text('Tokyo Neon Grid'), findsOneWidget);
+      expect(find.text('TOKYO NEON GRID'), findsOneWidget);
     });
 
     testWidgets('the end of the feed is a caught-up card', (t) async {

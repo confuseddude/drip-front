@@ -27,6 +27,16 @@ void main() {
         return null;
       },
     );
+    // A phone with nothing to open either of them.
+    for (final plugin in [
+      'plugins.flutter.io/url_launcher',
+      'dev.fluttercommunity.plus/share',
+    ]) {
+      t.binding.defaultBinaryMessenger.setMockMessageHandler(
+        plugin,
+        (_) async => null,
+      );
+    }
     final c = await bootApp(t, feed: MockFeedRepository(outfits: [apiFit(id)]));
     c.read(routerProvider).go('/scroll');
     await settle(t, 1200);
@@ -58,7 +68,7 @@ void main() {
 
   testWidgets('no WhatsApp and no share sheet: the link is copied and it says '
       'so', (t) async {
-    await open(t); // Nothing answers either plugin here.
+    await open(t);
     await t.tap(find.text('WhatsApp'));
     await settle(t);
     expect(copied.single, endsWith(link));

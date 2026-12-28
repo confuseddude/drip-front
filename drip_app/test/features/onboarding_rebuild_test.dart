@@ -1,6 +1,7 @@
 import 'package:drip/app.dart';
 import 'package:drip/data/repositories/account_repository.dart';
-import 'package:drip/features/home/occasion_card.dart';
+import 'package:drip/core/widgets/tap.dart';
+import 'package:drip/features/home/occasions.dart';
 import 'package:drip/features/onboarding/local_selfie.dart';
 import 'package:drip/features/onboarding/onboarding_ticket.dart';
 import 'package:drip/features/session/session_controller.dart';
@@ -154,23 +155,20 @@ void main() {
     );
     _c.read(routerProvider).go('/home');
     await _settle(t, 1500);
-    await scrollHomeTo(t, find.text('SHOP BY OCCASION'));
-    final cards = t.widgetList<OccasionCard>(find.byType(OccasionCard));
-    expect(
-      {
-        for (final c in cards)
-          if (c.forYou) c.occasion.id,
-      },
-      {'clubs', 'golf'},
-    );
-    // The two picked lead the row of posters, in their usual order.
-    Rect at(String id) => t.getRect(
-      find.byWidgetPredicate((w) => w is OccasionCard && w.occasion.id == id),
-    );
-    final clubs = at('clubs'), golf = at('golf'), date = at('date-night');
-    expect(clubs.left, lessThan(golf.left));
-    expect(golf.left, lessThan(date.left));
-    expect(find.text('YOURS FIRST'), findsOneWidget);
+    await scrollHomeTo(t, find.text('Shop by occasion'));
+    // The two picked lead the list, in their usual order.
+    final names = [
+      for (final w in t.widgetList<Tap>(find.byType(Tap)))
+        if (w.semanticLabel?.startsWith('Fits for ') ?? false)
+          w.semanticLabel!.substring('Fits for '.length),
+    ];
+    final picked = [
+      for (final o in Occasions.all)
+        if (o.id == 'clubs' || o.id == 'golf') o.label,
+    ];
+    expect(picked, hasLength(2));
+    expect(names.take(2), picked);
+    expect(names.toSet().length, names.length, reason: 'nothing twice');
   });
 
   testWidgets('occasions and "dress me for" stay editable in Your style', (

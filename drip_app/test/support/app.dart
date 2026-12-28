@@ -29,9 +29,11 @@ Future<ProviderContainer> bootApp(
   Size size = const Size(390, 844),
   DripSkin? skin,
   List<Override> more = const [],
+  Map<String, Object> prefs = const {},
 }) async {
   SharedPreferences.setMockInitialValues({
     'session.onboarded': true,
+    ...prefs,
     if (skin != null) 'settings.skin': skin.id,
   });
   final sp = await SharedPreferences.getInstance();
