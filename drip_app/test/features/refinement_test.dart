@@ -3,7 +3,7 @@ import 'package:drip/core/platform/app_icon.dart';
 import 'package:drip/core/theme/app_colors.dart';
 import 'package:drip/core/theme/app_text.dart';
 import 'package:drip/core/theme/drip_skin.dart';
-import 'package:drip/core/widgets/fit_hero.dart';
+import 'package:drip/core/widgets/fit_stage.dart';
 import 'package:drip/core/widgets/tap.dart';
 import 'package:drip/data/mock/mock_content.dart';
 import 'package:drip/data/providers.dart';
@@ -276,7 +276,7 @@ void main() {
       container.read(routerProvider).go('/scroll?id=o_gray');
       await settle(t, 900);
       expect(container.read(fitMarksProvider).isLiked('o_gray'), isFalse);
-      final centre = t.getCenter(find.byType(FitHero));
+      final centre = t.getCenter(find.byType(FitPicture).first);
       await t.tapAt(centre);
       await t.pump(const Duration(milliseconds: 60));
       await t.tapAt(centre);

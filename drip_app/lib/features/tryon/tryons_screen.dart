@@ -440,64 +440,73 @@ class _FailedTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final again = requestFor(job);
-    final fix = whyNot(job.errorCode).$2;
+    final (why, fix) = whyNot(job.errorCode);
+    void remove() =>
+        ref.read(tryOnQueueProvider.notifier).remove(job.id).ignore();
     return _Tile(
-      child: _Dimmed(
-        image: job.outfitImage,
-        foot: SizedBox(
-          width: double.infinity,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Didn't work",
-                style: AppText.manrope(15, weight: FontWeight.w800),
-              ),
-              Text(
-                '${whyNot(job.errorCode).$1} Your try-on came back.',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.manrope(
-                  12,
-                  color: AppColors.cream.withValues(alpha: 0.8),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _Dimmed(
+            image: job.outfitImage,
+            foot: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  "Didn't work",
+                  style: AppText.manrope(15, weight: FontWeight.w800),
                 ),
-              ),
-              Wrap(
-                spacing: 16,
-                children: [
-                  if (fix == TryOnFix.newPhoto)
-                    TextAction(
+                Flexible(
+                  child: Text(
+                    '$why Your try-on came back.',
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.manrope(
+                      12,
+                      color: AppColors.cream.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ),
+                if (fix == TryOnFix.newPhoto)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextAction(
                       'New photo',
                       padding: EdgeInsets.zero,
                       onTap: () => changeTryOnPhoto(context, ref),
-                    )
-                  else if (again != null && fix == TryOnFix.again)
-                    TextAction(
+                    ),
+                  )
+                else if (again != null && fix == TryOnFix.again)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextAction(
                       'Try again',
                       padding: EdgeInsets.zero,
                       onTap: () {
-                        ref
-                            .read(tryOnQueueProvider.notifier)
-                            .remove(job.id)
-                            .ignore();
+                        remove();
                         startTryOn(context, ref, again);
                       },
                     ),
-                  TextAction(
-                    'Remove',
-                    padding: EdgeInsets.zero,
-                    color: AppColors.cream.withValues(alpha: 0.75),
-                    onTap: () => ref
-                        .read(tryOnQueueProvider.notifier)
-                        .remove(job.id)
-                        .ignore(),
-                  ),
-                ],
-              ),
-            ],
+                  )
+                else
+                  const SizedBox(height: 8),
+              ],
+            ),
           ),
-        ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: IconButton(
+              onPressed: remove,
+              tooltip: 'Remove',
+              iconSize: 20,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              color: AppColors.cream,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ),
+        ],
       ),
     );
   }

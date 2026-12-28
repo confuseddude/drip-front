@@ -829,9 +829,6 @@ abstract final class MockContent {
     'Oversized Retro',
   ];
 
-  static const stylistGreeting =
-      'Ready to calibrate a brand new silhouette. First, what is the occasion we are targeting?';
-
   static final List<StudioPiece> studioPieces = [
     StudioPiece(
       id: 'sp_vest',

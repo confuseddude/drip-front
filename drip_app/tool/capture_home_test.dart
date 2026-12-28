@@ -20,6 +20,7 @@ import 'package:drip/data/models/notice.dart';
 import 'package:drip/data/models/outfit.dart';
 import 'package:drip/data/models/stylist.dart';
 import 'package:drip/data/models/tryon.dart';
+import 'package:drip/data/providers.dart';
 import 'package:drip/data/repositories/account_repository.dart';
 import 'package:drip/data/repositories/feed_repository.dart';
 import 'package:drip/data/repositories/outfit_repository.dart';
@@ -589,6 +590,8 @@ void main() {
     await a.shot('shop_sheet');
     await a.tap(find.text('Add all to your shop list'));
     await _settle(t, 30);
+    await t.tapAt(const Offset(180, 30)); // Closes the sheet.
+    await _settle(t);
     await a.go('/home');
     await a.tap(find.bySemanticsLabel(RegExp('Notifications and tools')));
     await a.tap(find.text('Shop list'));
@@ -659,7 +662,19 @@ void main() {
       final tryOns = _TryOns(limit: 3)
         ..used = 3
         ..nextError = ApiException(status, 'no', code: code);
-      final a = await _App.boot(t, at: '/scroll', tryOns: tryOns);
+      final a = await _App.boot(
+        t,
+        at: '/scroll',
+        tryOns: tryOns,
+        more: [
+          metaProvider.overrideWith(
+            (ref) async =>
+                _withPlans(await ref.watch(accountRepositoryProvider).meta()),
+          ),
+        ],
+      );
+      a.c.read(metaProvider);
+      await _settle(t, 4);
       await a.tap(find.bySemanticsLabel('Try this fit on').first, 18);
       await a.shot('refusal_$code');
       await a.end();
@@ -698,3 +713,26 @@ void main() {
     await a.end();
   });
 }
+
+/// The plans as the server lists them (`Backend_app/src/domain/plans.ts`).
+AppMeta _withPlans(AppMeta m) => AppMeta(
+  occasions: m.occasions,
+  vibes: m.vibes,
+  moods: m.moods,
+  discoverCategories: m.discoverCategories,
+  slots: m.slots,
+  colourFamilies: m.colourFamilies,
+  seasons: m.seasons,
+  scenes: m.scenes,
+  currency: m.currency,
+  genCreditsPerUser: m.genCreditsPerUser,
+  plans: const [
+    DripPlan.free,
+    DripPlan(
+      id: 'pro',
+      name: 'Fitted',
+      tagline: 'See it on you before you buy it.',
+      tryOnsPerMonth: 40,
+    ),
+  ],
+);

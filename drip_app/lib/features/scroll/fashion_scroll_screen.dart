@@ -1181,6 +1181,7 @@ class _ShopStrip extends ConsumerWidget {
                             faces[i],
                             fit: BoxFit.contain,
                             logicalWidth: _thumb,
+                            backdrop: false,
                           ),
                         ),
                       ),
