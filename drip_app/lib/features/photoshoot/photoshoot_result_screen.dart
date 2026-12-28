@@ -139,7 +139,8 @@ class PhotoshootResultScreen extends ConsumerWidget {
                               label: 'SHARE FIT',
                               style: AppButtonStyle.subtle,
                               height: 36,
-                              onPressed: () => showAfterBeta(context, 'Sharing'),
+                              onPressed: () =>
+                                  showAfterBeta(context, 'Sharing'),
                             ),
                           ),
                         ],

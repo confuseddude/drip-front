@@ -165,10 +165,7 @@ class _MySeason extends StatelessWidget {
           const SizedBox(height: 8),
           Text(season.name.toUpperCase(), style: AppText.display(22)),
           const SizedBox(height: 4),
-          Text(
-            season.tagline,
-            style: AppText.mono(10, color: AppColors.cyan),
-          ),
+          Text(season.tagline, style: AppText.mono(10, color: AppColors.cyan)),
           const SizedBox(height: 10),
           Text(
             season.description,

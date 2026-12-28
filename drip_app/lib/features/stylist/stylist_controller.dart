@@ -55,7 +55,6 @@ class StylistController extends Notifier<StylistState> {
     state = state.copyWith(blueprint: result);
     return result.value;
   }
-
 }
 
 /// Occasion and vibe labels Taylor accepts (from `GET /meta`).

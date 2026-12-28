@@ -38,9 +38,13 @@ String? uuidFromShareId(String code) {
 
 /// The link to share for [outfit]: its page unfurls with the fit's picture
 /// and the Drip logo in WhatsApp, Discord and the rest.
-String fitShareUrl(Outfit outfit, {String base = Env.shareBaseUrl}) {
+String fitShareUrl(Outfit outfit, {String base = Env.shareBaseUrl}) =>
+    fitLink(outfit.id, base: base);
+
+/// The same, from a fit's id alone.
+String fitLink(String id, {String base = Env.shareBaseUrl}) {
   final root = base.endsWith('/') ? base.substring(0, base.length - 1) : base;
-  return '$root/f/${shareId(outfit.id)}';
+  return '$root/f/${shareId(id)}';
 }
 
 /// The message that goes with the link: the fit, how much, and the link.

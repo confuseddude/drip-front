@@ -67,7 +67,10 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
   static const _prefetch = 3;
 
   /// The feed this Scroll reads: the full one, or an occasion's.
-  late final _feedProvider = scrollFeedProvider(widget.occasion);
+  late final _feedProvider = scrollFeedProvider((
+    occasion: widget.occasion,
+    brand: null,
+  ));
 
   PageController? _pc;
   int _page = 0;

@@ -6,9 +6,8 @@ import '../../data/models/outfit.dart';
 /// Scroll on fits that suit it.
 ///
 /// Suitability is the fit's formality (1 casual … 5 formal, set on every
-/// banked fit) falling inside [minFormality]..[maxFormality]. The backend has
-/// no occasion filter on `/scroll` yet, so the app filters the ranked feed
-/// itself; a server-side `?occasion=` would make this exact.
+/// banked fit) falling inside [minFormality]..[maxFormality]. The server
+/// filters `/scroll?occasion=` itself; this is the check behind it.
 class Occasion {
   const Occasion(
     this.id,
@@ -33,11 +32,11 @@ class Occasion {
   /// if there's no photo.
   final Color tint;
 
-  /// Background photo: an asset (`assets/occasions/<id>.jpg`) or a URL.
+  /// Background photo: an asset (`assets/occasions/<id>.webp`) or a URL.
   /// Swap the file to change it; nothing else references it.
   final String? image;
 
-  /// Who took [image] (Unsplash, free licence; credit is courtesy).
+  /// Who took [image] (Pexels, free licence; credit is courtesy).
   final String? credit;
 
   bool suits(Outfit o) {
@@ -55,8 +54,8 @@ abstract final class Occasions {
       2,
       4,
       Color(0xFF5A2A4F),
-      image: 'assets/occasions/date-night.jpg',
-      credit: 'Yianni Mathioudakis / Unsplash',
+      image: 'assets/occasions/date-night.webp',
+      credit: 'Wesley Davi / Pexels',
     ),
     Occasion(
       'concert',
@@ -65,8 +64,8 @@ abstract final class Occasions {
       1,
       3,
       Color(0xFF1F2C5C),
-      image: 'assets/occasions/concert.jpg',
-      credit: 'Tijs van Leur / Unsplash',
+      image: 'assets/occasions/concert.webp',
+      credit: 'Vizi Kata / Pexels',
     ),
     Occasion(
       'late-night-dinner',
@@ -75,8 +74,8 @@ abstract final class Occasions {
       3,
       4,
       Color(0xFF3B2A1E),
-      image: 'assets/occasions/late-night-dinner.jpg',
-      credit: 'Berkay Samiloglu / Unsplash',
+      image: 'assets/occasions/late-night-dinner.webp',
+      credit: 'Bianca Jelezniac / Pexels',
     ),
     Occasion(
       'university',
@@ -85,8 +84,8 @@ abstract final class Occasions {
       1,
       2,
       Color(0xFF24513A),
-      image: 'assets/occasions/university.jpg',
-      credit: 'Joshua Song / Unsplash',
+      image: 'assets/occasions/university.webp',
+      credit: 'Daiatreilang Synnah / Pexels',
     ),
     Occasion(
       'parties',
@@ -95,8 +94,8 @@ abstract final class Occasions {
       1,
       3,
       Color(0xFF6B1F2A),
-      image: 'assets/occasions/parties.jpg',
-      credit: 'OurWhisky Foundation / Unsplash',
+      image: 'assets/occasions/parties.webp',
+      credit: 'MART PRODUCTION / Pexels',
     ),
     Occasion(
       'clubs',
@@ -105,8 +104,8 @@ abstract final class Occasions {
       2,
       4,
       Color(0xFF14161F),
-      image: 'assets/occasions/clubs.jpg',
-      credit: 'Ramin Talebi / Unsplash',
+      image: 'assets/occasions/clubs.webp',
+      credit: 'Jos Peñarán / Pexels',
     ),
     Occasion(
       'picnics',
@@ -115,8 +114,8 @@ abstract final class Occasions {
       1,
       2,
       Color(0xFF6B7048),
-      image: 'assets/occasions/picnics.jpg',
-      credit: 'Mason Dahl / Unsplash',
+      image: 'assets/occasions/picnics.webp',
+      credit: 'Lucas Agustín / Pexels',
     ),
     Occasion(
       'derbies',
@@ -125,8 +124,8 @@ abstract final class Occasions {
       4,
       5,
       Color(0xFF2F4BD6),
-      image: 'assets/occasions/derbies.jpg',
-      credit: 'Daniel Sánchez / Unsplash',
+      image: 'assets/occasions/derbies.webp',
+      credit: 'Anya Juárez Tenorio / Pexels',
     ),
     Occasion(
       'golf',
@@ -135,8 +134,8 @@ abstract final class Occasions {
       2,
       3,
       Color(0xFF2E5D3A),
-      image: 'assets/occasions/golf.jpg',
-      credit: 'Randy Kinne / Unsplash',
+      image: 'assets/occasions/golf.webp',
+      credit: 'Anthony / Pexels',
     ),
     Occasion(
       'sports',
@@ -145,8 +144,8 @@ abstract final class Occasions {
       1,
       2,
       Color(0xFFD2601F),
-      image: 'assets/occasions/sports.jpg',
-      credit: 'Igor Batista / Unsplash',
+      image: 'assets/occasions/sports.webp',
+      credit: 'Ajay Parab / Pexels',
     ),
     Occasion(
       'family-events',
@@ -155,8 +154,8 @@ abstract final class Occasions {
       2,
       4,
       Color(0xFF8A6E4B),
-      image: 'assets/occasions/family-events.jpg',
-      credit: 'krakenimages / Unsplash',
+      image: 'assets/occasions/family-events.webp',
+      credit: 'Yan Krukau / Pexels',
     ),
     Occasion(
       'wedding',
@@ -165,8 +164,8 @@ abstract final class Occasions {
       4,
       5,
       Color(0xFF7A5C2E),
-      image: 'assets/occasions/wedding.jpg',
-      credit: 'sammy swae / Unsplash',
+      image: 'assets/occasions/wedding.webp',
+      credit: 'Milan Vekariya / Pexels',
     ),
   ];
 

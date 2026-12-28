@@ -12,12 +12,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const good = FrameStats(
-  meanLuma: 0.5, lightBias: 0, highlightClip: 0, shadowClip: 0,
-  sharpness: 1, backgroundBusy: 0,
+  meanLuma: 0.5,
+  lightBias: 0,
+  highlightClip: 0,
+  shadowClip: 0,
+  sharpness: 1,
+  backgroundBusy: 0,
 );
 const dark = FrameStats(
-  meanLuma: 0.1, lightBias: 0, highlightClip: 0, shadowClip: 0.5,
-  sharpness: 1, backgroundBusy: 0,
+  meanLuma: 0.1,
+  lightBias: 0,
+  highlightClip: 0,
+  shadowClip: 0.5,
+  sharpness: 1,
+  backgroundBusy: 0,
 );
 FaceGeometry face({double top = 0.15, double h = 0.36, double cx = 0.5}) =>
     FaceGeometry(box: Rect.fromLTWH(cx - 0.15, top, 0.3, h));
@@ -27,30 +35,38 @@ void main() {
   DateTime at(int ms) => t0.add(Duration(milliseconds: ms));
 
   group('guidance engine', () {
-    test('opens with the setup tip, then says nothing wrong when all is well', () {
-      final e = PhotographerGuidanceEngine(intent: SelfieIntent.instagram);
-      expect(e.update(const FrameObservation(good), at(0))!.tone,
-          GuidanceTone.setup);
-      e.update(const FrameObservation(good), at(2500));
-      final g = e.update(const FrameObservation(good), at(3200));
-      expect(g!.tone, GuidanceTone.good);
-      expect(g.text, contains('Hold there'));
-      expect(e.ready, isTrue);
-    });
+    test(
+      'opens with the setup tip, then says nothing wrong when all is well',
+      () {
+        final e = PhotographerGuidanceEngine(intent: SelfieIntent.instagram);
+        expect(
+          e.update(const FrameObservation(good), at(0))!.tone,
+          GuidanceTone.setup,
+        );
+        e.update(const FrameObservation(good), at(2500));
+        final g = e.update(const FrameObservation(good), at(3200));
+        expect(g!.tone, GuidanceTone.good);
+        expect(g.text, contains('Hold there'));
+        expect(e.ready, isTrue);
+      },
+    );
 
-    test('a brief glitch does not change the line; a persistent issue does', () {
-      final e = PhotographerGuidanceEngine(intent: SelfieIntent.instagram);
-      e.update(const FrameObservation(good), at(0));
-      e.update(const FrameObservation(good), at(2500));
-      e.update(const FrameObservation(good), at(3200));
-      // 300ms of darkness: still the old line.
-      var g = e.update(const FrameObservation(dark), at(3300));
-      expect(g?.tone == GuidanceTone.adjust, isFalse);
-      g = e.update(const FrameObservation(dark), at(3600));
-      g = e.update(const FrameObservation(dark), at(4100));
-      expect(g!.text, 'Find a little more light.');
-      expect(e.ready, isFalse);
-    });
+    test(
+      'a brief glitch does not change the line; a persistent issue does',
+      () {
+        final e = PhotographerGuidanceEngine(intent: SelfieIntent.instagram);
+        e.update(const FrameObservation(good), at(0));
+        e.update(const FrameObservation(good), at(2500));
+        e.update(const FrameObservation(good), at(3200));
+        // 300ms of darkness: still the old line.
+        var g = e.update(const FrameObservation(dark), at(3300));
+        expect(g?.tone == GuidanceTone.adjust, isFalse);
+        g = e.update(const FrameObservation(dark), at(3600));
+        g = e.update(const FrameObservation(dark), at(4100));
+        expect(g!.text, 'Find a little more light.');
+        expect(e.ready, isFalse);
+      },
+    );
 
     test('face geometry gives photographer-style framing advice', () {
       final e = PhotographerGuidanceEngine(intent: SelfieIntent.instagram);
@@ -105,9 +121,11 @@ void main() {
   });
 
   group('session controller', () {
-    ProviderContainer make() => ProviderContainer(overrides: [
-          selfieStillAnalyzerProvider.overrideWithValue((_) async => good),
-        ]);
+    ProviderContainer make() => ProviderContainer(
+      overrides: [
+        selfieStillAnalyzerProvider.overrideWithValue((_) async => good),
+      ],
+    );
 
     test('shots, review, retake and another angle', () async {
       final c = make();
