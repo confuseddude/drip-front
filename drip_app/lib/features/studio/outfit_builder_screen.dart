@@ -1,34 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../hints/hints.dart';
 import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
-import '../../core/widgets/app_button.dart';
 import '../../core/widgets/controls.dart';
 import '../../core/widgets/overlays.dart';
 import '../../core/widgets/slide_up_sheet.dart';
 import '../../core/widgets/tap.dart';
-import '../../core/widgets/top_bar.dart';
 import '../../data/api/api_client.dart';
+import '../../data/models/outfit.dart';
+import '../../data/models/studio.dart';
 import '../../data/models/stylist.dart';
-import '../../routing/main_shell.dart';
+import '../../data/models/tryon.dart';
+import '../../data/providers.dart';
+import '../hints/hint_overlay.dart';
+import '../hints/hints.dart';
 import '../outfits/outfit_controller.dart';
+import '../profile/page_kit.dart';
+import '../tryon/start_tryon.dart';
+import 'colour_panel.dart';
 import 'fit_canvas.dart';
 import 'piece_picker.dart';
+import 'publish_sheet.dart';
+import 'reference_picture.dart';
 import 'studio_controller.dart';
 import 'studio_layouts.dart';
 
-/// The Studio canvas: the whole screen is the fit. Tap a "+" box to open the
-/// piece picker (saved pieces, your wardrobe, or all of Drip) and put one on;
-/// it lands where its layout says. Tap a piece to select it: a side bar
-/// resizes, swaps or removes it, and it can be dragged anywhere. Save it as
-/// your own fit; the server scores it.
+/// The Studio canvas, full screen: the fit is the page. Under it, what its
+/// colours are doing, and where the next piece comes from: saved fits, the
+/// user's wardrobe, the catalogue, or a picture pinned beside the canvas to
+/// work from. Tap a piece to resize, swap or take it off; drag it anywhere.
+///
+/// Whatever is on the canvas is kept on the phone, so leaving loses nothing.
 class OutfitBuilderScreen extends ConsumerStatefulWidget {
   const OutfitBuilderScreen({super.key});
+
+  /// Wide enough for colour help beside the canvas.
+  static const wide = 720.0;
 
   @override
   ConsumerState<OutfitBuilderScreen> createState() =>
@@ -36,7 +47,9 @@ class OutfitBuilderScreen extends ConsumerStatefulWidget {
 }
 
 class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
+  late final StudioController _c;
   bool _saving = false;
+  bool _trying = false;
 
   /// The piece being edited (side bar showing), by canvas key.
   String? _selected;
@@ -44,32 +57,64 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
   /// What the picker is open for; null while it's closed.
   PickerRequest? _request;
 
-  void _openPicker(String category, {String? swapKey}) {
+  @override
+  void initState() {
+    super.initState();
+    _c = ref.read(studioProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    try {
+      _c.keepDraftNow();
+    } catch (_) {
+      // Signed out from under it: the draft went with the account.
+    }
+    super.dispose();
+  }
+
+  void _open(PickerRequest request) {
     Haptics.tick();
     setState(() {
-      _request = PickerRequest(category, swapKey: swapKey);
+      _request = request;
       _selected = null;
     });
+  }
+
+  /// The first empty box the fit needs, else extras.
+  String get _next {
+    final missing = FitLayouts.plan(ref.read(studioProvider).worn).missing;
+    return missing.isEmpty
+        ? 'ACCESSORIES'
+        : categoryForLayoutSlot(missing.first.slot);
   }
 
   void _closePicker() {
     if (_request != null) setState(() => _request = null);
   }
 
-  void _wear(String category, StudioPiece piece) {
-    final c = ref.read(studioProvider.notifier);
-    final swapKey = _request?.swapKey;
+  void _wear(String category, String? swapKey, StudioPiece piece) {
     String? note;
     if (swapKey != null &&
         ref.read(studioProvider).worn[swapKey]?.id != piece.id) {
-      c.swap(swapKey, piece);
+      _c.swap(swapKey, piece);
     } else {
-      c.setCategory(category);
-      note = c.select(piece);
+      _c.setCategory(category);
+      note = _c.select(piece);
     }
     Haptics.commit();
-    _closePicker();
     if (note != null) showDripToast(context, note);
+  }
+
+  void _wearFit(Outfit fit) {
+    final had = ref.read(studioProvider).worn.isNotEmpty;
+    if (!_c.wearFit(fit)) return;
+    Haptics.commit();
+    _closePicker();
+    showDripToast(
+      context,
+      had ? "It's on. Undo brings yours back" : "It's on. Now make it yours",
+    );
   }
 
   void _tapPiece(String key) {
@@ -77,324 +122,514 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
     setState(() => _selected = _selected == key ? null : key);
   }
 
-  Future<void> _save() async {
+  String get _defaultName {
+    final mine = ref.read(libraryProvider).value?.mine.length ?? 0;
+    return 'Fit #${mine + 1}';
+  }
+
+  Future<UserFit?> _store(String name) async {
+    try {
+      return await _c.save(name: name);
+    } on ApiException catch (e) {
+      if (mounted) showDripToast(context, e.friendly);
+    } catch (e) {
+      debugPrint('[studio] save failed: $e');
+      if (mounted) showDripToast(context, "Couldn't save the fit. Try again");
+    }
+    return null;
+  }
+
+  Future<void> _save({bool rename = false}) async {
     final studio = ref.read(studioProvider);
     if (studio.worn.isEmpty) {
-      showDripToast(context, 'Add a piece to the canvas first');
+      showDripToast(context, 'Put something on the canvas first');
       return;
     }
     setState(() => _selected = null);
-    final mine = ref.read(libraryProvider).value?.mine.length ?? 0;
-    final name = await _askName(studio.saved?.name ?? 'Fit #${mine + 1}');
-    if (name == null || !mounted) return;
+    var name = studio.saved?.name;
+    if (name == null || rename) {
+      name = await showDripSheet<String>(
+        context,
+        builder: (_) => _NameSheet(initial: name ?? _defaultName),
+      );
+      if (name == null || !mounted) return;
+    }
     setState(() => _saving = true);
-    try {
-      final fit = await ref.read(studioProvider.notifier).save(name: name);
-      if (!mounted) return;
+    final fit = await _store(name);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (fit != null) {
       showDripToast(
         context,
         fit.dripRate == null
             ? 'Saved to your Studio'
-            : 'Saved · drip rate ${fit.dripRate}',
+            : 'Saved. Drip rate ${fit.dripRate}',
       );
-    } on ApiException catch (e) {
-      debugPrint('[studio] save failed: $e ${e.details}');
-      final why = e.details.isEmpty ? '' : ' (${e.details.first})';
-      if (mounted) showDripToast(context, '${e.friendly}$why');
-    } catch (e, st) {
-      debugPrint('[studio] save failed: $e $st');
-      if (mounted) showDripToast(context, "Couldn't save the fit. Try again.");
-    } finally {
-      if (mounted) setState(() => _saving = false);
     }
   }
 
-  /// The sheet owns its text controller, so it's disposed only once the
-  /// sheet has finished closing (disposing it as the sheet's future completes
-  /// broke the field mid-animation: the error seen on save).
-  Future<String?> _askName(String initial) => showDripSheet<String>(
-    context,
-    builder: (_) => _NameSheet(initial: initial),
-  );
+  /// The fit as the server has it, saving first if it doesn't.
+  Future<UserFit?> _saved() async {
+    final studio = ref.read(studioProvider);
+    if (studio.worn.isEmpty) {
+      showDripToast(context, 'Put something on the canvas first');
+      return null;
+    }
+    if (studio.saved != null && !studio.dirty) return studio.saved;
+    return _store(studio.saved?.name ?? _defaultName);
+  }
+
+  Future<void> _tryOn() async {
+    setState(() {
+      _selected = null;
+      _trying = true;
+    });
+    final fit = await _saved();
+    if (fit != null && mounted) {
+      await startTryOn(
+        context,
+        ref,
+        TryOnRequest.userFit(fit.id, title: fit.name),
+      );
+    }
+    if (mounted) setState(() => _trying = false);
+  }
+
+  Future<void> _publish() async {
+    final fit = await _saved();
+    if (fit == null || !mounted) return;
+    final live = await showPublish(context, ref, fit);
+    if (live != null && mounted) _c.published(live);
+  }
+
+  Future<void> _unpublish(UserFit fit) async {
+    try {
+      await ref.read(studioRepositoryProvider).unpublish(fit.id);
+      ref
+        ..invalidate(libraryProvider)
+        ..invalidate(accountProvider);
+      if (!mounted) return;
+      _c.published(fit.offProfile());
+      showDripToast(context, "Off your profile. It's still in your Studio");
+    } on ApiException catch (e) {
+      if (mounted) showDripToast(context, e.friendly);
+    }
+  }
+
+  Future<void> _more() async {
+    setState(() => _selected = null);
+    final studio = ref.read(studioProvider);
+    final on = studio.worn.isNotEmpty;
+    final live = studio.saved?.published ?? false;
+    final pick = await showDripSheet<String>(
+      context,
+      builder: (ctx) {
+        Widget row(String id, IconData icon, String label, [String? detail]) =>
+            ActionRow(
+              icon: icon,
+              label: label,
+              detail: detail,
+              onTap: () => Navigator.of(ctx).pop(id),
+            );
+        return SheetBody(
+          title: studio.saved?.name ?? 'This fit',
+          children: [
+            if (on) ...[
+              if (live)
+                row('unpublish', Icons.visibility_off_outlined,
+                    'Take it off your profile')
+              else
+                row('publish', Icons.publish_outlined,
+                    'Put it on your profile', 'So people can see and save it'),
+              row('share', Icons.ios_share_rounded, 'Send it to someone'),
+              row('rename', Icons.edit_outlined, 'Rename'),
+            ],
+            row('surprise', Icons.shuffle_rounded, 'Surprise me',
+                'A random fit to riff on'),
+            if (studio.placed.isNotEmpty)
+              row('tidy', Icons.grid_view_rounded, 'Tidy up',
+                  'Every piece back in its place'),
+            if (on) row('clear', Icons.restart_alt_rounded, 'Start over'),
+          ],
+        );
+      },
+    );
+    if (!mounted || pick == null) return;
+    switch (pick) {
+      case 'publish':
+        await _publish();
+      case 'unpublish':
+        await _unpublish(studio.saved!);
+      case 'share':
+        final fit = await _saved();
+        if (fit != null && mounted) await shareUserFit(context, ref, fit);
+      case 'rename':
+        await _save(rename: true);
+      case 'surprise':
+        Haptics.tick();
+        _c.randomize();
+      case 'tidy':
+        _c.snapBack();
+      case 'clear':
+        _c.reset();
+        showDripToast(context, 'Cleared. Undo brings it back');
+    }
+  }
+
+  void _colours() {
+    Haptics.tick();
+    setState(() => _selected = null);
+    showDripSheet<void>(
+      context,
+      builder: (ctx) => ColourPanel(
+        onPick: (category, swapKey, piece) {
+          _wear(category, swapKey, piece);
+          Navigator.of(ctx).pop();
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final studio = ref.watch(studioProvider);
-    final c = ref.read(studioProvider.notifier);
-    final plan = FitLayouts.plan(studio.worn);
-    final accent = context.palette.accent;
     final selected = studio.worn.containsKey(_selected) ? _selected : null;
     final request = _request;
-    // "+ ADD" opens on the first empty required box, else on extras.
-    final next = plan.missing.isEmpty
-        ? 'ACCESSORIES'
-        : categoryForLayoutSlot(plan.missing.first.slot);
+    final reference = ref.watch(referenceProvider);
 
-    final page = Column(
-      children: [
-        DripTopBar(
-          title: 'CANVAS',
-          leading: const BackGlyph(),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _HeaderIcon(
-                icon: Icons.undo_rounded,
-                label: 'Undo',
-                onTap: c.canUndo ? c.undo : null,
-              ),
-              _HeaderIcon(
-                icon: Icons.shuffle_rounded,
-                label: 'Surprise me',
-                onTap: () {
-                  Haptics.tick();
-                  setState(() => _selected = null);
-                  c.randomize();
-                },
-              ),
-              _HeaderIcon(
-                icon: Icons.restart_alt_rounded,
-                label: 'Clear the canvas',
-                onTap: studio.worn.isEmpty
-                    ? null
-                    : () {
-                        setState(() => _selected = null);
-                        c.reset();
-                      },
-              ),
-              const SizedBox(width: 4),
-              _SavePill(
-                saving: _saving,
-                saved: studio.saved != null && !studio.dirty,
-                onTap: _save,
-              ),
-            ],
-          ),
+    final canvas = Center(
+      child: HintAnchor(
+        id: 'studio.canvas',
+        child: FitCanvas(
+          worn: studio.worn,
+          placed: studio.placed,
+          stack: studio.stack,
+          selected: selected,
+          onSlotTap: _tapPiece,
+          onAdd: (category) => _open(PickerRequest(category)),
+          onBackgroundTap: selected == null
+              ? null
+              : () => setState(() => _selected = null),
+          onMoveStart: (key) {
+            _c.beginMove(key);
+            if (_selected != key) setState(() => _selected = key);
+          },
+          onMove: _c.move,
+          onSwap: (key) =>
+              _open(PickerRequest(baseCategory(key), swapKey: key)),
+          onRemove: (key) {
+            Haptics.commit();
+            setState(() => _selected = null);
+            _c.remove(key);
+          },
         ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Center(
-              child: HintAnchor(
-                id: 'studio.canvas',
-                child: FitCanvas(
-                  worn: studio.worn,
-                  placed: studio.placed,
-                  stack: studio.stack,
-                  selected: selected,
-                  onSlotTap: _tapPiece,
-                  onAdd: _openPicker,
-                  onBackgroundTap: selected == null
-                      ? null
-                      : () => setState(() => _selected = null),
-                  onMoveStart: (key) {
-                    c.beginMove(key);
-                    if (_selected != key) setState(() => _selected = key);
-                  },
-                  onMove: c.move,
-                  onSwap: (key) => _openPicker(baseCategory(key), swapKey: key),
-                  onRemove: (key) {
-                    Haptics.commit();
-                    setState(() => _selected = null);
-                    c.remove(key);
-                  },
-                ),
-              ),
+      ),
+    );
+
+    final stage = Stack(
+      children: [
+        Positioned.fill(child: canvas),
+        if (reference != null)
+          Positioned.fill(
+            child: PinnedReference(
+              path: reference,
+              onUnpin: () => ref.read(referenceProvider.notifier).unpin(),
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 16, 10),
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  'LAYOUT · ${plan.layout.label.toUpperCase()}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.mono(
-                    9,
-                    color: AppColors.muted,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              if (studio.placed.isNotEmpty)
-                Tap(
-                  onTap: c.snapBack,
-                  semanticLabel: 'Snap every piece back into the layout',
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Text(
-                      'SNAP BACK ↺',
-                      style: AppText.mono(9, color: accent, letterSpacing: 1.2),
-                    ),
-                  ),
-                )
-              else if (studio.worn.isNotEmpty && selected == null)
-                Flexible(
-                  child: Text(
-                    'TAP A PIECE TO RESIZE',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.mono(
-                      9,
-                      color: AppColors.dim,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                ),
-              const Spacer(),
-              if (studio.total > 0)
-                Text(
-                  formatPrice(studio.total),
-                  style: AppText.mono(11, weight: FontWeight.w500),
-                ),
-              if (studio.dripRate != null) ...[
-                const SizedBox(width: 10),
-                Text(
-                  '✦ ${studio.dripRate}',
-                  style: AppText.mono(
-                    11,
-                    color: accent,
-                    weight: FontWeight.w500,
-                  ),
-                ),
-              ],
-              const SizedBox(width: 10),
-              _AddPill(onTap: () => _openPicker(next)),
-            ],
-          ),
-        ),
       ],
     );
 
-    return ShellPage(
-      child: SlideUpSheet(
-        onClose: _closePicker,
-        sheet: request == null
-            ? null
-            : PiecePicker(
-                key: ValueKey(request),
-                request: request,
-                onClose: _closePicker,
-                onWear: _wear,
+    final sources = _Sources(
+      hasReference: reference != null,
+      trying: _trying,
+      onSaved: () => _open(
+        PickerRequest(
+          _next,
+          source: PieceSource.saved,
+          wholeFits: studio.worn.isEmpty,
+        ),
+      ),
+      onWardrobe: () =>
+          _open(PickerRequest(_next, source: PieceSource.wardrobe)),
+      onCatalogue: () =>
+          _open(PickerRequest(_next, source: PieceSource.catalogue)),
+      onPicture: () => pickReference(context, ref),
+      onTryOn: studio.worn.isEmpty ? null : _tryOn,
+    );
+
+    final page = SafeArea(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= OutfitBuilderScreen.wide;
+          final body = Column(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                  child: stage,
+                ),
               ),
-        child: page,
+              if (!wide)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 14, 0),
+                  child: ColourLine(onTap: _colours),
+                ),
+              sources,
+            ],
+          );
+          return Column(
+            children: [
+              _TopBar(
+                studio: studio,
+                saving: _saving,
+                onUndo: _c.canUndo
+                    ? () {
+                        Haptics.tick();
+                        setState(() => _selected = null);
+                        _c.undo();
+                      }
+                    : null,
+                onMore: _more,
+                onSave: _save,
+                onRename: () => _save(rename: true),
+              ),
+              Expanded(
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: body),
+                          SizedBox(
+                            width: 316,
+                            child: ColourPanel(inSheet: false, onPick: _wear),
+                          ),
+                        ],
+                      )
+                    : body,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: context.palette.ground,
+      resizeToAvoidBottomInset: false,
+      body: Stack(
+        children: [
+          SlideUpSheet(
+            onClose: _closePicker,
+            heightFactor: 0.74,
+            bottomInset: MediaQuery.paddingOf(context).bottom,
+            sheet: request == null
+                ? null
+                : PiecePicker(
+                    key: ValueKey(request),
+                    request: request,
+                    onClose: _closePicker,
+                    onWear: (category, piece) {
+                      _wear(category, request.swapKey, piece);
+                      _closePicker();
+                    },
+                    onWearFit: _wearFit,
+                  ),
+            child: page,
+          ),
+          const Positioned.fill(child: HintOverlay(path: '/studio/builder')),
+        ],
       ),
     );
   }
 }
 
-/// "+ ADD": opens the picker without hunting for a "+" box.
-class _AddPill extends StatelessWidget {
-  const _AddPill({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tap(
-      onTap: onTap,
-      scale: 0.95,
-      semanticLabel: 'Add a piece',
-      child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.cream.withValues(alpha: 0.3)),
-        ),
-        child: Text(
-          '+ ADD',
-          style: AppText.mono(9, letterSpacing: 1.2, weight: FontWeight.w500),
-        ),
-      ),
-    );
-  }
-}
-
-class _SavePill extends StatelessWidget {
-  const _SavePill({
+/// Back, the fit's name and how it stands, undo, everything else, save.
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.studio,
     required this.saving,
-    required this.saved,
-    required this.onTap,
+    required this.onUndo,
+    required this.onMore,
+    required this.onSave,
+    required this.onRename,
   });
+  final StudioState studio;
   final bool saving;
-  final bool saved;
-  final VoidCallback onTap;
+  final VoidCallback? onUndo;
+  final VoidCallback onMore;
+  final VoidCallback onSave;
+  final VoidCallback onRename;
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.palette.accent;
-    return Tap(
-      onTap: saving ? null : onTap,
-      scale: 0.95,
-      semanticLabel: saved ? 'Saved' : 'Save fit',
-      child: AnimatedContainer(
-        duration: Motion.quick,
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: saved ? Colors.transparent : accent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: accent),
-        ),
-        child: saving
-            ? const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.base,
-                ),
-              )
-            : Text(
-                saved ? 'SAVED ✓' : 'SAVE',
-                style: AppText.mono(
-                  10,
-                  weight: FontWeight.w500,
-                  letterSpacing: 1.2,
-                  color: saved ? accent : AppColors.base,
-                ),
+    final saved = studio.saved != null && !studio.dirty;
+    final status = studio.worn.isEmpty
+        ? 'Blank canvas'
+        : saved
+        ? studio.saved!.published
+              ? 'On your profile'
+              : 'Saved'
+        : studio.saved != null
+        ? 'Edited'
+        : 'Not saved yet';
+    final total = studio.total;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+      child: Row(
+        children: [
+          const BackAction(to: '/studio'),
+          Expanded(
+            child: Tap(
+              onTap: studio.saved == null ? null : onRename,
+              semanticLabel: studio.saved == null
+                  ? null
+                  : 'Rename ${studio.saved!.name}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    studio.saved?.name ?? 'New fit',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.manrope(16, weight: FontWeight.w800),
+                  ),
+                  Text.rich(
+                    TextSpan(
+                      text: status,
+                      children: [
+                        if (total > 0) ...[
+                          const TextSpan(text: '  '),
+                          TextSpan(
+                            text: formatPrice(total),
+                            style: AppText.mono(12, color: AppColors.muted),
+                          ),
+                        ],
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.manrope(12.5, color: AppColors.muted),
+                  ),
+                ],
               ),
+            ),
+          ),
+          IconAction(Icons.undo_rounded, label: 'Undo', onTap: onUndo),
+          IconAction(Icons.more_horiz_rounded, label: 'More', onTap: onMore),
+          const SizedBox(width: 2),
+          PillButton(
+            saved ? 'Saved' : 'Save',
+            semanticLabel: saved ? 'Saved' : 'Save this fit',
+            kind: saved ? PillKind.quiet : PillKind.solid,
+            busy: saving,
+            onTap: saved || studio.worn.isEmpty ? null : onSave,
+          ),
+        ],
       ),
     );
   }
 }
 
-/// A 44px header action that dims (and stops responding) when unavailable.
-class _HeaderIcon extends StatelessWidget {
-  const _HeaderIcon({
-    required this.icon,
-    required this.label,
-    required this.onTap,
+/// Where the next piece comes from, and the point of it all: try it on.
+class _Sources extends StatelessWidget {
+  const _Sources({
+    required this.hasReference,
+    required this.trying,
+    required this.onSaved,
+    required this.onWardrobe,
+    required this.onCatalogue,
+    required this.onPicture,
+    required this.onTryOn,
   });
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
+  final bool hasReference;
+  final bool trying;
+  final VoidCallback onSaved;
+  final VoidCallback onWardrobe;
+  final VoidCallback onCatalogue;
+  final VoidCallback onPicture;
+  final VoidCallback? onTryOn;
 
   @override
   Widget build(BuildContext context) {
-    return Tap(
-      onTap: onTap,
-      semanticLabel: label,
-      scale: 0.9,
-      child: SizedBox(
-        width: 36,
-        height: 44,
-        child: AnimatedOpacity(
-          duration: Motion.quick,
-          opacity: onTap == null ? 0.35 : 1,
-          child: Icon(icon, size: 20, color: AppColors.cream),
+    Widget source(IconData icon, String label, String full, VoidCallback go) =>
+        Expanded(
+          child: Tap(
+            onTap: go,
+            scale: 0.92,
+            semanticLabel: full,
+            child: SizedBox(
+              height: 58,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 23, color: AppColors.cream),
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: AppText.manrope(12, weight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 12, 8),
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            source(
+              Icons.bookmark_outline_rounded,
+              'Saved',
+              'Add from your saved fits',
+              onSaved,
+            ),
+            source(
+              Icons.checkroom_rounded,
+              'Wardrobe',
+              'Add from your wardrobe',
+              onWardrobe,
+            ),
+            source(
+              Icons.search_rounded,
+              'Catalogue',
+              'Add from the catalogue',
+              onCatalogue,
+            ),
+            source(
+              Icons.add_photo_alternate_outlined,
+              hasReference ? 'Change' : 'Pin a pic',
+              hasReference
+                  ? 'Change the picture pinned beside the canvas'
+                  : 'Pin a picture beside the canvas to work from',
+              onPicture,
+            ),
+            const SizedBox(width: 6),
+            PillButton(
+              box.maxWidth < 350 ? 'Try on' : 'Try it on',
+              kind: PillKind.accent,
+              height: 52,
+              busy: trying,
+              onTap: onTryOn,
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+/// Owns its text controller, so it's disposed only once the sheet has
+/// finished closing.
 class _NameSheet extends StatefulWidget {
   const _NameSheet({required this.initial});
   final String initial;
@@ -404,7 +639,11 @@ class _NameSheet extends StatefulWidget {
 }
 
 class _NameSheetState extends State<_NameSheet> {
-  late final _c = TextEditingController(text: widget.initial);
+  late final _c = TextEditingController(text: widget.initial)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.initial.length,
+    );
 
   @override
   void dispose() {
@@ -419,19 +658,26 @@ class _NameSheetState extends State<_NameSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SheetContent(
-      title: 'NAME THIS FIT',
-      subtitle: 'It lands in your Studio. Only you can see it.',
+    return SheetBody(
+      title: 'Name this fit',
+      lead: "Only you can see it until you put it on your profile.",
       children: [
         DripField(
           controller: _c,
-          hint: 'e.g. Sunday cargo fit',
+          hint: 'Sunday cargo fit',
           radius: 14,
           autofocus: true,
+          textStyle: AppText.manrope(16),
+          padding: const EdgeInsets.all(14),
           onSubmitted: _done,
         ),
         const SizedBox(height: 14),
-        AppButton(label: 'SAVE FIT ✦', height: 44, onPressed: _done),
+        PillButton(
+          'Save fit',
+          kind: PillKind.accent,
+          expand: true,
+          onTap: _done,
+        ),
       ],
     );
   }
