@@ -86,7 +86,7 @@ class ApiAccountRepository implements AccountRepository {
     Uint8List bytes, {
     required String contentType,
   }) async {
-    final slot = (await _api.post('/me/photo/upload-url', {
+    final slot = (await _api.post('/me/profile-photo/upload-url', {
       'contentType': contentType,
     }) as Map);
     await _api.upload(
@@ -94,12 +94,13 @@ class ApiAccountRepository implements AccountRepository {
       bytes,
       contentType: contentType,
     );
-    final res = await _api.post('/me/photo', {'path': slot['path']}) as Map;
-    return res['photoUrl'] as String;
+    final res =
+        await _api.post('/me/profile-photo', {'path': slot['path']}) as Map;
+    return res['profilePhotoUrl'] as String;
   }
 
   @override
-  Future<void> removePhoto() => _api.delete('/me/photo');
+  Future<void> removePhoto() => _api.delete('/me/profile-photo');
 
   @override
   Future<void> deleteAccount() => _api.delete('/me', {'confirm': 'DELETE'});

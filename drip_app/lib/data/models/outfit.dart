@@ -1,3 +1,5 @@
+import 'tryon.dart';
+
 /// A complete look: the unit of the Fashion Scroll and Home (the API's
 /// `Outfit`), also shown on Fit Analysis, Saved Looks and profiles.
 ///
@@ -22,6 +24,13 @@ class Outfit {
     this.colourStory,
     this.formality,
     this.budgetBand,
+    this.description,
+    this.palette = const [],
+    this.imageSmall,
+    this.imageLayer,
+    this.tint,
+    this.brands = const [],
+    this.wornImage,
     this.isLiked = false,
   });
 
@@ -56,11 +65,34 @@ class Outfit {
   final String? budgetBand;
   final bool isLiked;
 
+  /// One or two plain sentences about the fit (server-written).
+  final String? description;
+
+  /// The fit's colours by name, for painting [description].
+  final List<FitColour> palette;
+
+  /// About 480 px wide, for tiles. Use [thumb].
+  final String? imageSmall;
+
+  /// The collage on a transparent ground, to sit on the theme's own backdrop.
+  final String? imageLayer;
+
+  /// The collage's own ground colour (0xFFRRGGBB).
+  final int? tint;
+
+  /// Brand ids in the fit.
+  final List<String> brands;
+
+  /// The user wearing this fit, once they've tried it on.
+  final String? wornImage;
+
+  String get thumb => imageSmall ?? image;
+
   bool get isCollage => kind == 'collage';
 
   int get totalPrice => pieces.fold(0, (sum, p) => sum + p.price);
 
-  Outfit copyWith({bool? isLiked}) => Outfit(
+  Outfit copyWith({bool? isLiked, String? wornImage}) => Outfit(
     id: id,
     title: title,
     image: image,
@@ -76,6 +108,13 @@ class Outfit {
     colourStory: colourStory,
     formality: formality,
     budgetBand: budgetBand,
+    description: description,
+    palette: palette,
+    imageSmall: imageSmall,
+    imageLayer: imageLayer,
+    tint: tint,
+    brands: brands,
+    wornImage: wornImage ?? this.wornImage,
     isLiked: isLiked ?? this.isLiked,
   );
 
@@ -92,7 +131,9 @@ class Outfit {
     final formality = (json['formality'] as num?)?.toInt();
     return Outfit(
       id: json['id'] as String,
-      title: _titleFor(colourStory, pieces),
+      title: (json['title'] as String?)?.trim().isNotEmpty ?? false
+          ? (json['title'] as String).trim()
+          : _titleFor(colourStory, pieces),
       image: json['image'] as String? ?? '',
       price: moneyAmount(json['price']) ?? 0,
       rate: (json['dripRate'] as num?)?.round() ?? 0,
@@ -107,6 +148,13 @@ class Outfit {
       colourStory: colourStory,
       formality: formality,
       budgetBand: json['budgetBand'] as String?,
+      description: json['description'] as String?,
+      palette: FitColour.listFrom(json['palette']),
+      imageSmall: json['imageSmall'] as String?,
+      imageLayer: json['imageLayer'] as String?,
+      tint: FitColour.parseHex(json['tint']),
+      brands: [for (final b in (json['brands'] as List?) ?? const []) '$b'],
+      wornImage: json['wornImage'] as String?,
       tags: [
         if (formality != null) formalityLabel(formality),
         for (final s in season)
@@ -149,6 +197,10 @@ class OutfitPiece {
     this.id,
     this.subcategory,
     this.owned = false,
+    this.brandId,
+    this.merchant,
+    this.hex,
+    this.imageSmall,
   });
 
   /// TOP / BOTTOM / SHOES… (upper-case for display).
@@ -172,6 +224,15 @@ class OutfitPiece {
   /// their wardrobe by the server). False until the API sends it.
   final bool owned;
 
+  final String? brandId;
+
+  /// The shopping app that sells it (an id from `GET /meta.shoppingApps`).
+  final String? merchant;
+
+  /// Its main colour (0xFFRRGGBB).
+  final int? hex;
+  final String? imageSmall;
+
   factory OutfitPiece.fromJson(Map<String, dynamic> json) {
     final category = (json['category'] as String? ?? '').toUpperCase();
     return OutfitPiece(
@@ -184,6 +245,10 @@ class OutfitPiece {
       id: (json['garmentId'] ?? json['id']) as String?,
       subcategory: json['subcategory'] as String?,
       owned: json['owned'] as bool? ?? false,
+      brandId: json['brandId'] as String?,
+      merchant: json['merchant'] as String?,
+      hex: FitColour.parseHex(json['hex']),
+      imageSmall: json['imageSmall'] as String?,
     );
   }
 }

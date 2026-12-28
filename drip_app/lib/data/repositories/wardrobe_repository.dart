@@ -45,11 +45,9 @@ class ApiWardrobeRepository implements WardrobeRepository {
     Uint8List bytes, {
     required String contentType,
   }) async {
-    final slot =
-        await _api.post('/wardrobe/uploads/upload-url', {
-              'contentType': contentType,
-            })
-            as Map;
+    final slot = await _api.post('/wardrobe/uploads/upload-url', {
+      'contentType': contentType,
+    }) as Map;
     await _api.upload(
       slot['uploadUrl'] as String,
       bytes,
@@ -64,10 +62,7 @@ class ApiWardrobeRepository implements WardrobeRepository {
 
   @override
   Future<void> update(String id, {String? slot, String? colour}) =>
-      _api.patch('/wardrobe/items/$id', {
-        'category': ?slot,
-        'colour': ?colour,
-      });
+      _api.patch('/wardrobe/items/$id', {'category': ?slot, 'colour': ?colour});
 
   @override
   Future<void> remove(String id) async {

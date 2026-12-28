@@ -15,6 +15,7 @@ class ApiException implements Exception {
     this.message, {
     this.details = const [],
     this.retryAfter,
+    this.code,
   });
 
   final int status;
@@ -23,6 +24,9 @@ class ApiException implements Exception {
 
   /// From the `Retry-After` header on a 429.
   final Duration? retryAfter;
+
+  /// The backend's machine-readable reason (`quota`, `no_photo`…), if any.
+  final String? code;
 
   bool get isNetwork => status == 0;
   bool get isUnauthorized => status == 401;
@@ -190,7 +194,8 @@ class ApiClient {
       await _auth.signOut();
       throw _error(res);
     }
-    if (res.statusCode == 429 && !waited) {
+    // A spent allowance or a full queue won't clear in seconds: say so now.
+    if (res.statusCode == 429 && !waited && _error(res).code == null) {
       final wait = _retryAfter(res);
       if (wait != null && wait <= _maxSilentWait) {
         await Future<void>.delayed(wait);
@@ -221,11 +226,13 @@ class ApiClient {
   static ApiException _error(http.Response res) {
     var message = 'Request failed (${res.statusCode})';
     var details = const <String>[];
+    String? code;
     try {
       final json = jsonDecode(utf8.decode(res.bodyBytes));
       if (json is Map) {
         final e = json['error'];
         if (e is String && e.isNotEmpty) message = e;
+        code = json['code'] as String?;
         final d = json['details'];
         if (d is List) details = [for (final x in d) '$x'];
       }
@@ -243,6 +250,7 @@ class ApiClient {
       message,
       details: details,
       retryAfter: _retryAfter(res),
+      code: code,
     );
   }
 }

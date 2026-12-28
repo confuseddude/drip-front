@@ -1,3 +1,5 @@
+import 'tryon.dart';
+
 /// The caller's backend profile (`GET /me`): onboarding picks, Gen credits,
 /// and the public profile the user sets (username, display name, profile
 /// photo). Until they set one, the profile falls back to the Google account
@@ -16,6 +18,18 @@ class Account {
     this.photoUrl,
     this.isAdmin = false,
     this.createdAt,
+    this.planId = 'free',
+    this.planName = 'Drip',
+    this.tryOns,
+    this.genConsentAt,
+    this.model = const UserModel(),
+    this.wishlistVisibility = 'followers',
+    this.bio,
+    this.score = 0,
+    this.rank,
+    this.followers = 0,
+    this.following = 0,
+    this.fitsCount = 0,
   });
 
   final String id;
@@ -39,6 +53,22 @@ class Account {
   final bool isAdmin;
   final DateTime? createdAt;
 
+  /// `free | pro | max`; the name is the server's.
+  final String planId;
+  final String planName;
+  final TryOnAllowance? tryOns;
+  final DateTime? genConsentAt;
+  final UserModel model;
+  final String wishlistVisibility;
+  final String? bio;
+  final num score;
+  final int? rank;
+  final int followers;
+  final int following;
+  final int fitsCount;
+
+  bool get hasConsented => genConsentAt != null;
+
   bool get hasAvatar => avatarUrls.isNotEmpty;
 
   Account copyWith({
@@ -61,6 +91,18 @@ class Account {
     photoUrl: clearPhoto ? null : photoUrl ?? this.photoUrl,
     isAdmin: isAdmin,
     createdAt: createdAt,
+    planId: planId,
+    planName: planName,
+    tryOns: tryOns,
+    genConsentAt: genConsentAt,
+    model: model,
+    wishlistVisibility: wishlistVisibility,
+    bio: bio,
+    score: score,
+    rank: rank,
+    followers: followers,
+    following: following,
+    fitsCount: fitsCount,
   );
 
   factory Account.fromJson(Map<String, dynamic> json) {
@@ -81,9 +123,21 @@ class Account {
       username: json['username'] as String? ?? user['username'] as String?,
       displayName:
           json['displayName'] as String? ?? user['display_name'] as String?,
-      photoUrl: json['photoUrl'] as String?,
+      photoUrl: (json['profilePhotoUrl'] ?? json['photoUrl']) as String?,
       isAdmin: json['isAdmin'] as bool? ?? false,
       createdAt: DateTime.tryParse(user['created_at'] as String? ?? ''),
+      planId: (json['plan'] as Map?)?['id'] as String? ?? 'free',
+      planName: (json['plan'] as Map?)?['name'] as String? ?? 'Drip',
+      tryOns: TryOnAllowance.fromJson(json['tryOns']),
+      genConsentAt: DateTime.tryParse(json['genConsentAt'] as String? ?? ''),
+      model: UserModel.fromJson(json['model']),
+      wishlistVisibility: json['wishlistVisibility'] as String? ?? 'followers',
+      bio: json['bio'] as String?,
+      score: json['score'] as num? ?? 0,
+      rank: (json['rank'] as num?)?.toInt(),
+      followers: (json['followers'] as num?)?.toInt() ?? 0,
+      following: (json['following'] as num?)?.toInt() ?? 0,
+      fitsCount: (json['fitsCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

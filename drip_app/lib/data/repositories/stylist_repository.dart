@@ -36,13 +36,11 @@ class ApiStylistRepository implements StylistRepository {
   }) async {
     final Map pick;
     try {
-      pick =
-          await _api.post('/taylor', {
-                'occasion': occasion,
-                'vibe': vibe,
-                'restrictToWardrobe': restrictToWardrobe,
-              })
-              as Map;
+      pick = await _api.post('/taylor', {
+        'occasion': occasion,
+        'vibe': vibe,
+        'restrictToWardrobe': restrictToWardrobe,
+      }) as Map;
     } on ApiException catch (e) {
       if (e.isNotFound) throw const NoFitsYet();
       rethrow;

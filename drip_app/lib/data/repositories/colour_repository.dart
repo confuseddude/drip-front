@@ -32,8 +32,7 @@ class ColourSeason {
     description: json['description'] as String? ?? '',
     accent: parseHex(json['accent'] as String?) ?? const Color(0xFFE8DFC8),
     palette: [
-      for (final h in (json['palette'] as List?) ?? const [])
-        ?parseHex('$h'),
+      for (final h in (json['palette'] as List?) ?? const []) ?parseHex('$h'),
     ],
   );
 }

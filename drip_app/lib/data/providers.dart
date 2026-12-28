@@ -20,8 +20,10 @@ import 'repositories/report_repository.dart';
 import 'repositories/social_repository.dart';
 import 'repositories/studio_repository.dart';
 import 'repositories/stylist_repository.dart';
+import 'repositories/tryon_repository.dart';
 import 'repositories/wardrobe_import_repository.dart';
 import 'repositories/wardrobe_repository.dart';
+import 'repositories/wishlist_repository.dart';
 
 /// Overridden in `main()` once [SharedPreferences] has been loaded.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
@@ -99,6 +101,15 @@ final stylistRepositoryProvider = Provider<StylistRepository>(
 
 final studioRepositoryProvider = Provider<StudioRepository>(
   (ref) => ApiStudioRepository(ref.watch(apiClientProvider)),
+);
+
+/// The user wearing fits (photos, model, the queue).
+final tryOnRepositoryProvider = Provider<TryOnRepository>(
+  (ref) => ApiTryOnRepository(ref.watch(apiClientProvider)),
+);
+
+final wishlistRepositoryProvider = Provider<WishlistRepository>(
+  (ref) => ApiWishlistRepository(ref.watch(apiClientProvider)),
 );
 
 /// Pieces from across stores (search, link import, admin review).

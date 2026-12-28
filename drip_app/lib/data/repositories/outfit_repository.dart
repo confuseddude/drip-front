@@ -58,14 +58,12 @@ class ApiOutfitRepository implements OutfitRepository {
   );
 
   @override
-  Future<void> setSaved(String id, {required bool saved}) => saved
-      ? _api.put('/outfits/$id/save')
-      : _api.delete('/outfits/$id/save');
+  Future<void> setSaved(String id, {required bool saved}) =>
+      saved ? _api.put('/outfits/$id/save') : _api.delete('/outfits/$id/save');
 
   @override
-  Future<void> setLiked(String id, {required bool liked}) => liked
-      ? _api.put('/outfits/$id/like')
-      : _api.delete('/outfits/$id/like');
+  Future<void> setLiked(String id, {required bool liked}) =>
+      liked ? _api.put('/outfits/$id/like') : _api.delete('/outfits/$id/like');
 
   @override
   Future<List<Outfit>> discover({String? category, String query = ''}) async =>

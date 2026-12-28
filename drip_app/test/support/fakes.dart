@@ -10,7 +10,9 @@ import 'package:drip/data/repositories/outfit_repository.dart';
 import 'package:drip/data/repositories/report_repository.dart';
 import 'package:drip/data/repositories/studio_repository.dart';
 import 'package:drip/data/repositories/stylist_repository.dart';
+import 'package:drip/data/repositories/tryon_repository.dart';
 import 'package:drip/data/repositories/wardrobe_import_repository.dart';
+import 'package:drip/data/repositories/wishlist_repository.dart';
 import 'package:drip/data/repositories/wardrobe_repository.dart';
 import 'package:drip/core/platform/notifications.dart';
 import 'package:drip/features/onboarding/local_selfie.dart';
@@ -82,6 +84,8 @@ List<Override> testOverrides(
   OutfitRepository? outfits,
   DiscoveryRepository? discovery,
   ReportRepository? reports,
+  TryOnRepository? tryOns,
+  WishlistRepository? wishlist,
   bool hints = false,
 }) => [
   sharedPreferencesProvider.overrideWithValue(prefs),
@@ -103,6 +107,10 @@ List<Override> testOverrides(
   ),
   notificationsProvider.overrideWithValue(const NoNotifications()),
   studioRepositoryProvider.overrideWith((_) => MockStudioRepository()),
+  tryOnRepositoryProvider.overrideWith((_) => tryOns ?? MockTryOnRepository()),
+  wishlistRepositoryProvider.overrideWith(
+    (_) => wishlist ?? MockWishlistRepository(),
+  ),
   reportRepositoryProvider.overrideWith(
     (_) => reports ?? MockReportRepository(),
   ),
