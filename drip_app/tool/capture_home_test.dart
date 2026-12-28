@@ -217,6 +217,7 @@ class _Account extends MockAccountRepository {
       scenes: m.scenes,
       currency: m.currency,
       genCreditsPerUser: m.genCreditsPerUser,
+  brands: m.brands,
       plans: m.plans,
       shoppingApps: m.shoppingApps,
       brands: [
@@ -588,6 +589,8 @@ void main() {
     a = await _App.boot(t, at: '/scroll');
     await a.tap(find.bySemanticsLabel(RegExp('^Shop Hib')).first);
     await a.shot('shop_sheet');
+    await t.ensureVisible(find.text('Add all to your shop list'));
+    await _settle(t, 4);
     await a.tap(find.text('Add all to your shop list'));
     await _settle(t, 30);
     await t.tapAt(const Offset(180, 30)); // Closes the sheet.
@@ -726,6 +729,7 @@ AppMeta _withPlans(AppMeta m) => AppMeta(
   scenes: m.scenes,
   currency: m.currency,
   genCreditsPerUser: m.genCreditsPerUser,
+  brands: m.brands,
   plans: const [
     DripPlan.free,
     DripPlan(

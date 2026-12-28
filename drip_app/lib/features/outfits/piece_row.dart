@@ -131,7 +131,7 @@ class PieceRow extends ConsumerWidget {
                       TextAction(
                         'Shop it',
                         padding: EdgeInsets.zero,
-                        color: tryOn ? AppColors.cream : null,
+                        color: AppColors.cream,
                         onTap: open,
                       ),
                     if (tryOn && id != null)
