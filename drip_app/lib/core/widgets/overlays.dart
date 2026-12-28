@@ -83,19 +83,19 @@ class SheetContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(title, style: AppText.display(16)),
+          Text(title, style: AppText.display(20)),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
             Text(
               subtitle!,
               style: AppText.manrope(
-                12,
+                14,
                 color: AppColors.muted,
-                lineHeight: 18,
+                lineHeight: 20,
               ),
             ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           ...children,
         ],
       ),

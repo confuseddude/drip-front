@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/controls.dart';
 import '../../core/widgets/drip_image.dart';
@@ -46,7 +47,7 @@ class TaylorScreen extends ConsumerWidget {
             ? "Taylor's rail is still being stocked. Try again soon."
             : error is ApiException
             ? error.friendly
-            : 'Taylor is offline — try again',
+            : "Taylor didn't answer. Try again.",
       );
     }
 
@@ -56,118 +57,112 @@ class TaylorScreen extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            DripTopBar(
-              title: 'TAYLOR STYLIST',
-              leading: const BackGlyph(),
-              trailing: GlyphButton(
-                '✦',
-                label: 'About Taylor',
-                onTap: () =>
-                    showDripToast(context, 'Taylor AI · active consultation'),
-              ),
-            ),
+            const DripTopBar(title: 'Taylor', leading: BackGlyph()),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        SizedBox(
-                          width: 32,
-                          height: 32,
-                          child: ClipOval(
-                            child: DripImage(MockContent.taylorAvatar),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            26 * context.palette.roundness,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Taylor AI',
-                              style: AppText.manrope(
-                                13,
-                                weight: FontWeight.w700,
-                              ),
+                          child: SizedBox(
+                            width: 128,
+                            height: 128,
+                            child: DripImage(
+                              MockContent.taylorAvatar,
+                              logicalWidth: 128,
+                              semanticLabel: 'Taylor',
                             ),
-                            Text(
-                              'ACTIVE CONSULTATION',
-                              style: AppText.mono(9, color: AppColors.cyan),
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Text(
+                            'Where to, and in what mood?',
+                            style: AppText.display(23, lineHeight: 29),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      "Pick one of each. Taylor is Drip's AI stylist: you get "
+                      'one fit and the reason it works.',
+                      style: AppText.manrope(
+                        15,
+                        color: AppColors.muted,
+                        lineHeight: 22,
+                      ),
+                    ),
+                    if (occasions.isNotEmpty) ...[
+                      const SizedBox(height: 30),
+                      Text(
+                        'The plan',
+                        style: AppText.manrope(17, weight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final o in occasions)
+                            _Chip(
+                              label: o,
+                              selected: s.occasion == o,
+                              onTap: () => controller.setOccasion(o),
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(4),
-                          topRight: Radius.circular(16),
-                          bottomLeft: Radius.circular(16),
-                          bottomRight: Radius.circular(16),
-                        ),
+                        ],
                       ),
-                      child: Text(
-                        '"${MockContent.stylistGreeting}"',
-                        style: AppText.manrope(13, lineHeight: 20),
+                    ],
+                    if (vibes.isNotEmpty) ...[
+                      const SizedBox(height: 28),
+                      Text(
+                        'The mood',
+                        style: AppText.manrope(17, weight: FontWeight.w800),
                       ),
-                    ),
-                    const SizedBox(height: 32),
-                    Text(
-                      'TARGET OCCASION',
-                      style: AppText.mono(9, color: AppColors.muted),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final o in occasions)
-                          _Chip(
-                            label: o,
-                            selected: s.occasion == o,
-                            onTap: () => controller.setOccasion(o),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'DESIRED ATTIRE VIBE',
-                      style: AppText.mono(9, color: AppColors.muted),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final v in vibes)
-                          _Chip(
-                            label: v,
-                            selected: s.vibe == v,
-                            onTap: () => controller.setVibe(v),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(12),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final v in vibes)
+                            _Chip(
+                              label: v,
+                              selected: s.vibe == v,
+                              onTap: () => controller.setVibe(v),
+                            ),
+                        ],
                       ),
+                    ],
+                    const SizedBox(height: 26),
+                    MergeSemantics(
                       child: Row(
                         children: [
-                          Text('📦', style: AppText.inter(18)),
-                          const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              'Restrict to my digitized garments',
-                              style: AppText.manrope(13),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Only what I own',
+                                  style: AppText.manrope(
+                                    16,
+                                    weight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  'Taylor sticks to your wardrobe.',
+                                  style: AppText.manrope(
+                                    13.5,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           DripSwitch(
@@ -184,8 +179,8 @@ class TaylorScreen extends ConsumerWidget {
             Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, bottom + 16),
               child: AppButton(
-                label: 'GENERATE BLUEPRINT LOOK ✦',
-                height: 44,
+                label: 'Style me',
+                caps: false,
                 loading: loading,
                 onPressed: generate,
               ),
@@ -216,23 +211,19 @@ class _Chip extends StatelessWidget {
       },
       semanticLabel: label,
       child: AnimatedContainer(
-        duration: Motion.quick,
+        duration: Motion.dur(context, Motion.quick),
         curve: Motion.out,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: selected ? AppColors.cream : AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected
-                ? AppColors.cream
-                : AppColors.cream.withValues(alpha: 0.10),
-          ),
+          borderRadius: BorderRadius.circular(16 * context.palette.roundness),
         ),
         child: Text(
           label,
           style: AppText.manrope(
-            12,
-            weight: FontWeight.w600,
+            14.5,
+            weight: FontWeight.w700,
             color: selected ? AppColors.base : AppColors.cream,
           ),
         ),

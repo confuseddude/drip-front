@@ -960,7 +960,7 @@ class _Turning extends StatelessWidget {
 // ──────────────────────────────────────────────────────────── info panel
 
 /// Under the picture: who made it (when a person did), its name, a sentence
-/// in the fit's own colours, and "Shop the look". Tapping the words opens the
+/// in the fit's own colours, and its pieces to shop. Tapping the words opens the
 /// rest of them in place.
 class _InfoPanel extends StatelessWidget {
   const _InfoPanel({
@@ -1116,7 +1116,7 @@ class _ShopStrip extends ConsumerWidget {
   const _ShopStrip({required this.outfit});
   final Outfit outfit;
 
-  static const _thumb = 34.0;
+  static const _thumb = 40.0;
   static const _inBudget = Color(0xFF7BE0A0);
   static const _overBudget = Color(0xFFFFB27A);
 
@@ -1132,7 +1132,6 @@ class _ShopStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final total = outfit.price;
     final n = outfit.pieces.length;
-    final noun = n == 1 ? 'PIECE' : 'PIECES';
     final faces = [
       for (final p in outfit.pieces)
         if (p.image != null && p.image!.isNotEmpty) p.image!,
@@ -1147,14 +1146,13 @@ class _ShopStrip extends ConsumerWidget {
           onFullBreakdown: () => context.push('/outfit/${outfit.id}'),
         );
       },
-      semanticLabel: 'Shop the look: ${outfit.title}',
+      semanticLabel: 'Shop ${outfit.title}',
       scale: 0.98,
       child: Container(
         padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
         decoration: BoxDecoration(
-          color: AppColors.base.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          color: AppColors.cream.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(18 * context.palette.roundness),
         ),
         child: Row(
           children: [
@@ -1196,35 +1194,31 @@ class _ShopStrip extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'SHOP THE LOOK · $n $noun',
-                    style: AppText.mono(
-                      10,
-                      color: AppColors.muted,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text.rich(
-                    TextSpan(
-                      text: total > 0
-                          ? '${formatPrice(total)} total'
-                          : 'See the pieces',
-                      children: [
-                        if (total > 0 && band != null)
-                          TextSpan(
-                            text: ' · ${band.$1}',
-                            style: AppText.manrope(
-                              13,
-                              weight: FontWeight.w700,
-                              color: band.$2,
-                            ),
-                          ),
-                      ],
-                    ),
+                    n == 1 ? 'Shop the piece' : 'Shop all $n pieces',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppText.manrope(13, weight: FontWeight.w800),
+                    style: AppText.manrope(15, weight: FontWeight.w800),
                   ),
+                  if (total > 0)
+                    Text.rich(
+                      TextSpan(
+                        text: formatPrice(total),
+                        style: AppText.mono(13),
+                        children: [
+                          if (band != null)
+                            TextSpan(
+                              text: '  ${band.$1}',
+                              style: AppText.manrope(
+                                13,
+                                weight: FontWeight.w700,
+                                color: band.$2,
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                 ],
               ),
             ),
