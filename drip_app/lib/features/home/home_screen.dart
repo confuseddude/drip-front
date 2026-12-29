@@ -33,7 +33,7 @@ import 'piece_shelf.dart';
 import 'today_pick.dart';
 
 /// Home: today's pick, the newest fit from the user's people, occasions, a
-/// brand to wear head to toe, then the pieces themselves shelf by shelf.
+/// brand to start from, then the pieces themselves shelf by shelf.
 /// Tools and news live under the bell.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -323,7 +323,7 @@ class _NothingYet extends StatelessWidget {
 
 // ────────────────────────────────────────────────────────────────── brands
 
-/// One brand, head to toe: the names themselves, set big. Hidden until the
+/// Shop by brand: the names themselves, set big. Hidden until the
 /// server knows brands with fits.
 class _Brands extends ConsumerWidget {
   const _Brands();
@@ -346,7 +346,7 @@ class _Brands extends ConsumerWidget {
           Semantics(
             header: true,
             child: Text(
-              'One brand, head to toe',
+              'Shop by brand',
               style: AppText.display(22, lineHeight: 27),
             ),
           ),

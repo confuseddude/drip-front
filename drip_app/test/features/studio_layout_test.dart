@@ -56,6 +56,17 @@ void main() {
       expect(plan.placed.length, 4);
     });
 
+    test('shoes or an extra first still leave a top and bottoms to add', () {
+      for (final first in [
+        {'FOOTWEAR': _p('s', 'FOOTWEAR')},
+        {'ACCESSORIES': _p('w', 'ACCESSORIES', 'Steel watch')},
+      ]) {
+        final plan = FitLayouts.plan(first);
+        expect(plan.placed.length, 1);
+        expect(plan.missing.map((s) => s.slot), containsAll(['top', 'bottom']));
+      }
+    });
+
     test('a dress uses the dress layout', () {
       final plan = FitLayouts.plan({
         'DRESSES': _p('d', 'DRESSES'),

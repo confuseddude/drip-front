@@ -8,7 +8,7 @@ class StylistState {
   const StylistState({
     this.occasion = 'Concert',
     this.vibe = 'Experimental Cyber',
-    this.restrictToWardrobe = true,
+    this.restrictToWardrobe = false,
     this.blueprint = const AsyncData(null),
   });
 

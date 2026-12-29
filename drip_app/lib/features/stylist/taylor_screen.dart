@@ -16,7 +16,10 @@ import '../../core/widgets/tap.dart';
 import '../../core/widgets/top_bar.dart';
 import '../../data/api/api_client.dart';
 import '../../data/mock/mock_content.dart';
+import '../../data/providers.dart';
 import '../../data/repositories/stylist_repository.dart';
+import '../profile/page_kit.dart' show Trouble;
+import '../wardrobe/wardrobe_controller.dart';
 import 'stylist_controller.dart';
 
 class TaylorScreen extends ConsumerWidget {
@@ -26,7 +29,9 @@ class TaylorScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stylistProvider);
     final controller = ref.read(stylistProvider.notifier);
-    final options = ref.watch(stylistOptionsProvider).value;
+    final choices = ref.watch(stylistOptionsProvider);
+    final options = choices.value;
+    final owns = ref.watch(wardrobeProvider).value?.isNotEmpty ?? false;
     final occasions = options?.$1 ?? const <String>[];
     final vibes = options?.$2 ?? const <String>[];
     final loading = s.blueprint.isLoading;
@@ -100,6 +105,11 @@ class TaylorScreen extends ConsumerWidget {
                         lineHeight: 22,
                       ),
                     ),
+                    if (choices.hasError && options == null)
+                      Trouble(
+                        'Check your connection and give it another go.',
+                        onRetry: () => ref.invalidate(metaProvider),
+                      ),
                     if (occasions.isNotEmpty) ...[
                       const SizedBox(height: 30),
                       Text(
@@ -140,38 +150,40 @@ class TaylorScreen extends ConsumerWidget {
                         ],
                       ),
                     ],
-                    const SizedBox(height: 26),
-                    MergeSemantics(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Only what I own',
-                                  style: AppText.manrope(
-                                    16,
-                                    weight: FontWeight.w700,
+                    // Nothing in the wardrobe, nothing to stick to.
+                    if (owns) const SizedBox(height: 26),
+                    if (owns)
+                      MergeSemantics(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Only what I own',
+                                    style: AppText.manrope(
+                                      16,
+                                      weight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  'Taylor sticks to your wardrobe.',
-                                  style: AppText.manrope(
-                                    13.5,
-                                    color: AppColors.muted,
+                                  Text(
+                                    'Taylor sticks to your wardrobe when it has a fit.',
+                                    style: AppText.manrope(
+                                      13.5,
+                                      color: AppColors.muted,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          DripSwitch(
-                            value: s.restrictToWardrobe,
-                            onChanged: controller.setRestrict,
-                          ),
-                        ],
+                            DripSwitch(
+                              value: s.restrictToWardrobe,
+                              onChanged: controller.setRestrict,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

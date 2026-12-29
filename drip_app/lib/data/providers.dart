@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
@@ -60,12 +62,31 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 /// The server-owned lists (occasions, vibes, slots…). Kept for the session.
 final metaProvider = FutureProvider<AppMeta>((ref) {
   ref.keepAlive();
-  return ref.watch(accountRepositoryProvider).meta();
+  return _untilItLoads(ref, ref.watch(accountRepositoryProvider).meta);
 });
+
+/// How long to wait before asking again for something the whole app needs.
+const askAgainAfter = Duration(seconds: 6);
+
+/// Runs [load]; if the phone was offline or the server was down, asks again a
+/// little later. Nothing else would: opening Drip on the metro used to leave
+/// Taylor without a single choice until the app was closed.
+Future<T> _untilItLoads<T>(Ref ref, Future<T> Function() load) async {
+  Timer? again;
+  ref.onDispose(() => again?.cancel());
+  try {
+    return await load();
+  } on ApiException catch (e) {
+    if (ref.mounted && (e.isNetwork || e.status >= 500)) {
+      again = Timer(askAgainAfter, ref.invalidateSelf);
+    }
+    rethrow;
+  }
+}
 
 /// The signed-in user's backend profile (`GET /me`). Invalidate after writes.
 final accountProvider = FutureProvider<Account>(
-  (ref) => ref.watch(accountRepositoryProvider).me(),
+  (ref) => _untilItLoads(ref, ref.watch(accountRepositoryProvider).me),
 );
 
 // ------------------------------------------------------------------------
