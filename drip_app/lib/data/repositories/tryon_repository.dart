@@ -172,6 +172,7 @@ class MockTryOnRepository implements TryOnRepository {
     final job = TryOnJob(
       id: 'gen_${jobs.length + 1}',
       status: TryOnStatus.queued,
+      kind: request.toJson()['kind'] as String,
       fitId: request.fitId,
       userFitId: request.userFitId,
       garmentIds: request.garmentIds,

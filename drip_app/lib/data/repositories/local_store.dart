@@ -103,6 +103,19 @@ class LocalStore {
   String? get lastFeed => _prefs.getString('feed.last');
   Future<void> setLastFeed(String v) => _prefs.setString('feed.last', v);
 
+  /// The canvas as it stands while it isn't saved (JSON), so leaving the
+  /// Studio, or the app being closed, loses nothing.
+  String? get studioDraft => _prefs.getString('studio.draft');
+  Future<void> setStudioDraft(String? v) => v == null
+      ? _prefs.remove('studio.draft')
+      : _prefs.setString('studio.draft', v);
+
+  /// The picture pinned beside the canvas: a file on this phone, never sent.
+  String? get referencePath => _prefs.getString('reference.path');
+  Future<void> setReferencePath(String? v) => v == null
+      ? _prefs.remove('reference.path')
+      : _prefs.setString('reference.path', v);
+
   /// Ids of the just-in-time tips already shown (`hints`).
   Set<String> get hintsSeen =>
       _prefs.getStringList('hints.seen')?.toSet() ?? const {};

@@ -9,11 +9,10 @@ import '../../../core/motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/overlays.dart';
-import '../../../core/widgets/states.dart';
 import '../../../core/widgets/tap.dart';
 import '../../onboarding/onboarding_widgets.dart' show Enter;
+import '../../profile/page_kit.dart';
 import 'import_art.dart';
 import 'import_controller.dart';
 import 'photo_check.dart';
@@ -72,8 +71,8 @@ class WardrobeImportScreen extends ConsumerWidget {
                     scale: 0.9,
                     onTap: () => _close(context),
                     child: const SizedBox(
-                      width: 44,
-                      height: 44,
+                      width: 48,
+                      height: 48,
                       child: Icon(
                         Icons.close_rounded,
                         size: 22,
@@ -84,8 +83,8 @@ class WardrobeImportScreen extends ConsumerWidget {
                   const Spacer(),
                   if (run.preview)
                     Text(
-                      'PREVIEW · NOTHING IS ADDED',
-                      style: AppText.mono(9, color: AppColors.muted),
+                      'Preview, nothing is added',
+                      style: AppText.manrope(13, color: AppColors.muted),
                     ),
                 ],
               ),
@@ -141,8 +140,7 @@ class _Page extends StatelessWidget {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading({required this.kicker, required this.title, this.body});
-  final String kicker;
+  const _Heading({required this.title, this.body});
   final String title;
   final String? body;
 
@@ -151,21 +149,15 @@ class _Heading extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          kicker,
-          style: AppText.mono(
-            10,
-            color: context.palette.accent,
-            letterSpacing: 2,
-          ),
+        Semantics(
+          header: true,
+          child: Text(title, style: AppText.display(26, lineHeight: 31)),
         ),
-        const SizedBox(height: 12),
-        Text(title, style: AppText.display(26, lineHeight: 31)),
         if (body != null) ...[
           const SizedBox(height: 10),
           Text(
             body!,
-            style: AppText.manrope(14, color: AppColors.muted, lineHeight: 20),
+            style: AppText.manrope(15, color: AppColors.muted, lineHeight: 22),
           ),
         ],
       ],
@@ -184,9 +176,9 @@ class _Secondary extends StatelessWidget {
     onTap: onTap,
     semanticLabel: label,
     child: SizedBox(
-      height: 44,
+      height: 48,
       child: Center(
-        child: Text(label, style: AppText.mono(11, color: AppColors.cream)),
+        child: Text(label, style: AppText.manrope(15, weight: FontWeight.w700)),
       ),
     ),
   );
@@ -232,26 +224,14 @@ class _Welcome extends StatelessWidget {
   final VoidCallback onPick;
 
   static const _tips = [
-    (
-      TipArt.solo,
-      'JUST YOU',
-      'One person per photo. Group shots arrive in the next update.',
-    ),
+    (TipArt.solo, 'Just you', 'One person in the photo.'),
     (
       TipArt.mirror,
-      'MIRROR SELFIES',
-      'Mirror or full-body shots, head to toe, so we catch your shoes too.',
+      'Head to toe',
+      'Mirror selfies are perfect. Get the shoes in.',
     ),
-    (
-      TipArt.light,
-      'GOOD LIGHT',
-      'Daylight or a bright room. Dark photos lose the details.',
-    ),
-    (
-      TipArt.loved,
-      'FITS YOU LOVE',
-      'The ones where you know you look good. We style around those.',
-    ),
+    (TipArt.light, 'Good light', 'Daylight or a bright room.'),
+    (TipArt.loved, 'Fits you love', 'The ones where you know you look good.'),
   ];
 
   @override
@@ -260,176 +240,95 @@ class _Welcome extends StatelessWidget {
     return _Page(
       content: [
         const _Heading(
-          kicker: 'WARDROBE',
-          title: 'WELCOME TO YOUR WARDROBE',
+          title: 'Your clothes, off your camera roll',
           body:
-              'Share photos of your outfits and we\'ll handle the rest: every '
-              'piece cut out, sorted and ready to style. The clothes you '
-              'already own, all in one place.',
+              'Pick photos of your outfits. Drip cuts out every piece, sorts '
+              'them, and lays out each fit you wore.',
         ),
-        const SizedBox(height: 26),
-        Text(
-          'WHAT WORKS BEST',
-          style: AppText.mono(10, color: AppColors.muted, letterSpacing: 1.5),
-        ),
-        const SizedBox(height: 12),
-        for (var row = 0; row < _tips.length; row += 2) ...[
-          if (row > 0) const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = row; i < row + 2; i++) ...[
-                  if (i > row) const SizedBox(width: 10),
+        const SizedBox(height: 22),
+        for (final (i, tip) in _tips.indexed)
+          Enter(
+            delay: Duration(milliseconds: 40 + i * 50),
+            dy: 10,
+            duration: const Duration(milliseconds: 320),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 84,
+                    child: TipDrawing(
+                      tip.$1,
+                      ink: AppColors.cream,
+                      accent: accent,
+                      height: 62,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
                   Expanded(
-                    child: Enter(
-                      delay: Duration(milliseconds: 60 + i * 70),
-                      dy: 12,
-                      duration: const Duration(milliseconds: 420),
-                      child: _TipCard(
-                        art: _tips[i].$1,
-                        title: _tips[i].$2,
-                        text: _tips[i].$3,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tip.$2,
+                          style: AppText.manrope(16, weight: FontWeight.w800),
+                        ),
+                        Text(
+                          tip.$3,
+                          style: AppText.manrope(
+                            14,
+                            color: AppColors.muted,
+                            lineHeight: 20,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ],
+              ),
             ),
           ),
-        ],
-        const SizedBox(height: 10),
-        Enter(
-          delay: const Duration(milliseconds: 360),
-          dy: 12,
-          duration: const Duration(milliseconds: 420),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.elevated),
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 76,
-                  child: TipDrawing(
-                    TipArt.group,
-                    ink: AppColors.muted,
-                    accent: AppColors.red,
-                    height: 52,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Skip group shots, screenshots, flat-lays and heavy '
-                    'filters. We\'ll set those aside for you anyway.',
-                    style: AppText.manrope(
-                      12,
-                      color: AppColors.muted,
-                      lineHeight: 17,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        Text(
+          "Group shots, screenshots and heavy filters don't work. Drip sets "
+          'those aside for you.',
+          style: AppText.manrope(14, color: AppColors.muted, lineHeight: 20),
         ),
-        const SizedBox(height: 18),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('🔒', style: AppText.inter(13)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    const TextSpan(
-                      text:
-                          'We only look at your clothes. Faces and '
-                          'backgrounds are thrown away, and your photos are '
-                          'deleted from our servers once your pieces are cut '
-                          'out. ',
-                    ),
-                    WidgetSpan(
-                      alignment: PlaceholderAlignment.baseline,
-                      baseline: TextBaseline.alphabetic,
-                      child: Tap(
-                        onTap: () => context.push('/privacy'),
-                        semanticLabel: 'Privacy policy',
-                        child: Text(
-                          'Privacy policy',
-                          style: AppText.manrope(
-                            12,
-                            color: accent,
-                            weight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                style: AppText.manrope(
-                  12,
-                  color: AppColors.dim,
-                  lineHeight: 17,
+        const SizedBox(height: 12),
+        Text(
+          'Only your clothes are kept. Your photos are deleted once the '
+          'pieces are cut out.',
+          style: AppText.manrope(14, color: AppColors.muted, lineHeight: 20),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Tap(
+            onTap: () => context.push('/privacy'),
+            semanticLabel: 'Privacy policy',
+            child: SizedBox(
+              height: 48,
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  'Privacy policy',
+                  style: AppText.manrope(14, weight: FontWeight.w700),
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ],
       actions: [
-        AppButton(
-          label: 'CHOOSE UP TO 50 PHOTOS',
-          height: 50,
-          onPressed: onPick,
+        PillButton(
+          'Choose up to 50 photos',
+          kind: PillKind.accent,
+          expand: true,
+          onTap: onPick,
         ),
         _Secondary(
-          'OR SNAP A SINGLE PIECE',
+          'Snap one piece instead',
           () => context.pushReplacement('/wardrobe/capture'),
         ),
       ],
-    );
-  }
-}
-
-class _TipCard extends StatelessWidget {
-  const _TipCard({required this.art, required this.title, required this.text});
-  final TipArt art;
-  final String title;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.elevated),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TipDrawing(
-            art,
-            ink: AppColors.cream,
-            accent: context.palette.accent,
-            height: 72,
-          ),
-          const SizedBox(height: 12),
-          Text(title, style: AppText.mono(10, letterSpacing: 1)),
-          const SizedBox(height: 4),
-          Text(
-            text,
-            style: AppText.manrope(12, color: AppColors.muted, lineHeight: 16),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -458,31 +357,25 @@ class _Checking extends StatelessWidget {
 
     final (title, body) = checking
         ? (
-            'LOOKING AT YOUR PHOTOS',
+            'Looking at your photos',
             'Setting aside group shots, repeats and anything we can\'t '
                 'read. This stays on your phone.',
           )
         : kept == 0
         ? (
-            'NONE OF THESE WILL WORK',
+            'None of these will work',
             'Try mirror selfies or full-body shots of just you, in good '
                 'light.',
           )
         : (
-            kept == total ? 'ALL SET' : 'LOOKING GOOD',
+            kept == total ? 'All set' : '$kept of $total are good',
             '$kept photo${kept == 1 ? '' : 's'} ready. We\'ll find every '
                 'piece in them and fold the repeats together.',
           );
 
     return _Page(
       content: [
-        _Heading(
-          kicker: checking
-              ? 'CHECKING ${run.checked} OF $total'
-              : '$kept OF $total READY',
-          title: title,
-          body: body,
-        ),
+        _Heading(title: title, body: body),
         if (!checking && skipped.isNotEmpty) ...[
           const SizedBox(height: 14),
           Wrap(
@@ -490,13 +383,13 @@ class _Checking extends StatelessWidget {
             runSpacing: 6,
             children: [
               for (final (verdict, n) in skipped)
-                _Chip('$n × ${verdict.reason.toLowerCase()}'),
+                _Chip('$n ${verdict.reason.toLowerCase()}'),
             ],
           ),
           if (groups) ...[
             const SizedBox(height: 10),
             Text(
-              'Group photos are coming in the next update.',
+              "Drip can't tell who's who in a group yet.",
               style: AppText.manrope(12, color: AppColors.dim),
             ),
           ],
@@ -512,14 +405,15 @@ class _Checking extends StatelessWidget {
         ),
       ],
       actions: [
-        AppButton(
-          label: kept == 0
-              ? 'BUILD MY WARDROBE'
-              : 'BUILD MY WARDROBE · $kept PHOTO${kept == 1 ? '' : 'S'}',
-          height: 50,
-          onPressed: !checking && kept > 0 ? onSend : null,
+        PillButton(
+          kept == 0
+              ? 'Build my wardrobe'
+              : 'Build it from $kept photo${kept == 1 ? '' : 's'}',
+          kind: PillKind.accent,
+          expand: true,
+          onTap: !checking && kept > 0 ? onSend : null,
         ),
-        _Secondary('PICK DIFFERENT PHOTOS', onRepick),
+        _Secondary('Pick different photos', onRepick),
       ],
     );
   }
@@ -587,10 +481,14 @@ class _Thumb extends StatelessWidget {
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: Text(
-                  v.reason.toUpperCase(),
+                  v.reason,
                   textAlign: TextAlign.center,
                   maxLines: 2,
-                  style: AppText.mono(7.5, color: AppColors.cream),
+                  style: AppText.manrope(
+                    10.5,
+                    weight: FontWeight.w700,
+                    lineHeight: 13,
+                  ),
                 ),
               ),
             ),
@@ -637,23 +535,19 @@ class _Uploading extends StatelessWidget {
     return _Page(
       content: [
         _Heading(
-          kicker: 'SENDING ${run.uploaded} OF $total',
-          title: 'SENDING YOUR PHOTOS',
+          title: 'Sending your photos',
           body:
               'This part needs a connection. You can switch apps, it keeps '
               'going in the background.',
         ),
         const SizedBox(height: 24),
         _Bar(total == 0 ? 0 : run.uploaded / total),
-        const SizedBox(height: 24),
-        const SizedBox(height: 180, child: LoadingState(label: 'UPLOADING...')),
       ],
       actions: [
-        AppButton(
-          label: 'KEEP EXPLORING',
-          height: 50,
-          style: AppButtonStyle.subtle,
-          onPressed: () => context.go('/home'),
+        PillButton(
+          'Keep browsing',
+          expand: true,
+          onTap: () => context.go('/home'),
         ),
       ],
     );
@@ -672,15 +566,14 @@ class _Working extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = run.server;
     final line = s == null
-        ? 'GETTING STARTED'
+        ? 'Getting started'
         : s.grouping
-        ? 'SORTING OUT REPEATS'
-        : 'CUT OUT ${s.photosDone} OF ${s.photosTotal} PHOTOS';
+        ? 'Sorting out repeats'
+        : '${s.photosDone} of ${s.photosTotal} photos done';
     return _Page(
       content: [
         const _Heading(
-          kicker: 'WE\'RE ON IT',
-          title: 'THIS TAKES A FEW MINUTES',
+          title: 'This takes a few minutes',
           body:
               'Cutting out every piece takes a little while. Keep exploring '
               'Drip, or switch to another app. We\'ll send you a notification '
@@ -688,22 +581,18 @@ class _Working extends StatelessWidget {
               'showing up in your feed.',
         ),
         const SizedBox(height: 24),
-        Text(line, style: AppText.mono(10, color: AppColors.muted)),
+        Text(line, style: AppText.manrope(14, color: AppColors.muted)),
         const SizedBox(height: 8),
         _Bar(s?.progress ?? 0),
-        const SizedBox(height: 24),
-        const SizedBox(
-          height: 180,
-          child: LoadingState(label: 'BUILDING YOUR WARDROBE...'),
-        ),
       ],
       actions: [
-        AppButton(
-          label: 'KEEP EXPLORING',
-          height: 50,
-          onPressed: () => context.go('/home'),
+        PillButton(
+          'Keep browsing',
+          kind: PillKind.accent,
+          expand: true,
+          onTap: () => context.go('/home'),
         ),
-        _Secondary('SEE MY WARDROBE', () => context.go('/wardrobe')),
+        _Secondary('See my wardrobe', () => context.go('/wardrobe')),
       ],
     );
   }
@@ -721,71 +610,30 @@ class _Finished extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = run.server;
-    final stats = [
-      ('${s?.piecesAdded ?? 0}', 'NEW PIECES'),
-      ('${s?.duplicatesMerged ?? 0}', 'REPEATS FOLDED'),
-      if ((s?.alreadyOwned ?? 0) > 0) ('${s!.alreadyOwned}', 'ALREADY OWNED'),
-    ];
     return _Page(
       content: [
         _Heading(
-          kicker: 'DONE',
-          title: 'YOUR WARDROBE IS READY',
+          title: 'Your wardrobe is ready',
           body: s == null ? null : importSummary(s),
         ),
         const SizedBox(height: 24),
-        Row(
-          children: [
-            for (final (i, (n, label)) in stats.indexed) ...[
-              if (i > 0) const SizedBox(width: 10),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.elevated),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        n,
-                        style: AppText.display(
-                          28,
-                          color: i == 0
-                              ? context.palette.accent
-                              : AppColors.cream,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        label,
-                        style: AppText.mono(8.5, color: AppColors.muted),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 18),
         Text(
-          'Something cut out wrong? Open the piece and tap "Report this '
-          'cut-out". We\'ll fix it.',
+          'Something cut out wrong? Open the piece and say so. '
+          'We\'ll fix it.',
           style: AppText.manrope(12, color: AppColors.dim, lineHeight: 17),
         ),
       ],
       actions: [
-        AppButton(
-          label: 'SEE MY WARDROBE',
-          height: 50,
-          onPressed: () {
+        PillButton(
+          'See my wardrobe',
+          kind: PillKind.accent,
+          expand: true,
+          onTap: () {
             onAgain();
             context.go('/wardrobe');
           },
         ),
-        _Secondary('ADD MORE PHOTOS', onAgain),
+        _Secondary('Add more photos', onAgain),
       ],
     );
   }
@@ -814,8 +662,7 @@ class _Problem extends StatelessWidget {
     return _Page(
       content: [
         _Heading(
-          kicker: unavailable ? 'ALMOST THERE' : 'THAT DIDN\'T WORK',
-          title: unavailable ? 'SWITCHING THIS ON' : 'WE COULDN\'T BUILD IT',
+          title: unavailable ? 'Not switched on yet' : "That didn't work",
           body: unavailable
               ? 'Your photos passed the checks. The part of Drip that cuts '
                     'clothes out of photos goes live with our next server '
@@ -825,11 +672,16 @@ class _Problem extends StatelessWidget {
       ],
       actions: [
         if (unavailable && kDebugMode)
-          AppButton(label: 'PREVIEW THE REST', height: 50, onPressed: onPreview)
+          PillButton('Preview the rest', expand: true, onTap: onPreview)
         else if (!unavailable && canRetry)
-          AppButton(label: 'TRY AGAIN', height: 50, onPressed: onRetry),
+          PillButton(
+            'Try again',
+            kind: PillKind.accent,
+            expand: true,
+            onTap: onRetry,
+          ),
         _Secondary(
-          unavailable ? 'BACK TO WARDROBE' : 'START OVER',
+          unavailable ? 'Back to the wardrobe' : 'Start over',
           unavailable
               ? () {
                   onReset();

@@ -355,7 +355,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 Center(
-                  child: TextAction(
+                  child: QuietAction(
                     'Delete my account',
                     color: AppColors.red,
                     onTap: () => _deleteAccount(context, ref),

@@ -1,8 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' show Rect;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/models/outfit.dart';
 import '../../data/models/stylist.dart';
 import '../../data/models/studio.dart';
 import '../../data/providers.dart';
@@ -13,10 +16,13 @@ import 'studio_layouts.dart';
 /// What the canvas looks like at one moment: the pieces, where the user put
 /// them, and which sits on top. UNDO steps back through these.
 class StudioSnapshot {
-  const StudioSnapshot(this.worn, this.placed, this.stack);
+  const StudioSnapshot(this.worn, this.placed, this.stack, [this.saved]);
   final Map<String, StudioPiece> worn;
   final Map<String, Rect> placed;
   final List<String> stack;
+
+  /// The saved fit it was, so undoing a "new fit" goes back to editing it.
+  final UserFit? saved;
 }
 
 /// Studio canvas state: one piece per category. Pieces sit where their
@@ -54,12 +60,15 @@ class StudioState {
   /// Changed since the last save.
   final bool dirty;
 
+  /// There's something on the canvas the server doesn't have.
+  bool get unsaved => dirty && worn.isNotEmpty;
+
   int get total => worn.values.fold(0, (s, p) => s + p.price);
 
   /// The server's score for the last save, if it still matches the canvas.
   int? get dripRate => dirty ? null : saved?.dripRate;
 
-  StudioSnapshot get snapshot => StudioSnapshot(worn, placed, stack);
+  StudioSnapshot get snapshot => StudioSnapshot(worn, placed, stack, saved);
 
   StudioState copyWith({
     String? category,
@@ -90,30 +99,75 @@ final studioPiecesProvider =
           .pieces(key.$1, fromWardrobe: key.$2),
     );
 
-/// Catalogue pieces in [category] that appear in fits the user saved or
-/// liked: their "saved products". Matched by cut-out (the same CDN image) or
-/// by name, since a fit's pieces don't carry the garment id a user fit needs.
+/// Pieces in [category] from the fits the user saved or liked. A fit's piece
+/// that carries its garment id is used as it is; older fits are matched to the
+/// catalogue by cut-out (the same CDN image) or by name.
 final savedStudioPiecesProvider =
     FutureProvider.family<List<StudioPiece>, String>((ref, category) async {
       final library = await ref.watch(libraryProvider.future);
+      final out = <String, StudioPiece>{};
       final images = <String>{};
       final names = <String>{};
       for (final fit in [...library.saved, ...library.liked]) {
         for (final p in fit.pieces) {
+          final piece = studioPieceOf(p);
+          if (piece != null) {
+            if (piece.category == category) out[piece.id] ??= piece;
+            continue;
+          }
           if (p.image != null && p.image!.isNotEmpty) images.add(p.image!);
           if (p.name.isNotEmpty) names.add(p.name.toLowerCase());
         }
       }
-      if (images.isEmpty && names.isEmpty) return const [];
+      if (images.isEmpty && names.isEmpty) return [...out.values];
       final all = await ref.watch(
         studioPiecesProvider((category, false)).future,
       );
-      return [
-        for (final p in all)
-          if (images.contains(p.image) || names.contains(p.name.toLowerCase()))
-            p,
-      ];
+      for (final p in all) {
+        if (images.contains(p.image) || names.contains(p.name.toLowerCase())) {
+          out[p.id] ??= p;
+        }
+      }
+      return [...out.values];
     });
+
+/// A fit's piece as something the canvas can hold. Null when the server
+/// didn't say which garment it is, or it has no cut-out.
+StudioPiece? studioPieceOf(OutfitPiece p) {
+  final image = p.image ?? '';
+  if (p.id == null || image.isEmpty) return null;
+  return StudioPiece(
+    id: p.id!,
+    name: p.name,
+    category: StudioSlots.label(p.slot.toLowerCase()),
+    image: image,
+    price: p.price,
+    brand: p.brand.isEmpty ? null : p.brand,
+    subcategory: p.subcategory,
+    buyUrl: p.buyUrl,
+    hex: p.hex,
+  );
+}
+
+/// The canvas keys and pieces of a whole fit: what "use this fit" puts on.
+Map<String, StudioPiece> wornOfOutfit(Outfit fit) {
+  final worn = <String, StudioPiece>{};
+  for (final raw in fit.pieces) {
+    final p = studioPieceOf(raw);
+    if (p == null) continue;
+    var key = p.category;
+    if (key == 'ACCESSORIES') {
+      for (var n = 2; worn.containsKey(key); n++) {
+        key = 'ACCESSORIES:$n';
+      }
+      if (worn.keys.where(isAccessoryKey).length >= maxStudioAccessories) {
+        continue;
+      }
+    }
+    worn[key] ??= p;
+  }
+  return worn;
+}
 
 /// Store pages for pieces seen in the user's saved and liked fits, by cut-out
 /// and by lower-cased name: VISIT in the piece picker.
@@ -135,8 +189,144 @@ class StudioController extends Notifier<StudioState> {
 
   static const _start = 'TOPS';
 
+  Timer? _draftSoon;
+
   @override
-  StudioState build() => const StudioState(category: _start, worn: {});
+  StudioState build() {
+    ref.onDispose(() => _draftSoon?.cancel());
+    listenSelf((_, next) => _keepDraft(next));
+    return _restore() ?? const StudioState(category: _start, worn: {});
+  }
+
+  // ---- the draft: an unsaved canvas is kept on the phone ----
+
+  /// Writes the canvas down shortly after it changes (a drag changes it on
+  /// every frame).
+  void _keepDraft(StudioState s) {
+    _draftSoon?.cancel();
+    if (!s.dirty && !_hasDraft) return;
+    _draftSoon = Timer(const Duration(milliseconds: 250), keepDraftNow);
+  }
+
+  bool _hasDraft = false;
+
+  /// Writes the draft at once (leaving the screen, the app going away).
+  void keepDraftNow() {
+    _draftSoon?.cancel();
+    final store = ref.read(localStoreProvider);
+    if (!state.unsaved) {
+      if (_hasDraft) store.setStudioDraft(null);
+      _hasDraft = false;
+      return;
+    }
+    _hasDraft = true;
+    final saved = state.saved;
+    store.setStudioDraft(
+      jsonEncode({
+        'worn': {for (final e in state.worn.entries) e.key: e.value.toJson()},
+        'placed': {
+          for (final e in state.placed.entries)
+            e.key: [e.value.left, e.value.top, e.value.width, e.value.height],
+        },
+        'stack': state.stack,
+        if (saved != null)
+          'saved': {
+            'id': saved.id,
+            'name': saved.name,
+            'published': saved.published,
+            'publishedFitId': saved.publishedFitId,
+          },
+      }),
+    );
+  }
+
+  StudioState? _restore() {
+    final raw = ref.read(localStoreProvider).studioDraft;
+    if (raw == null) return null;
+    _hasDraft = true;
+    try {
+      final json = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      final worn = {
+        for (final e in (json['worn'] as Map).entries)
+          '${e.key}': StudioPiece.fromJson(
+            (e.value as Map).cast<String, dynamic>(),
+          ),
+      };
+      if (worn.isEmpty) return null;
+      final placed = savedPlacement({
+        for (final e in ((json['placed'] as Map?) ?? const {}).entries)
+          '${e.key}': [for (final v in e.value as List) (v as num).toDouble()],
+      });
+      final saved = json['saved'];
+      // Links to the user's own cut-outs expire: get fresh ones.
+      if (worn.values.any((p) => p.fromWardrobe)) {
+        Future.microtask(_freshenWardrobe);
+      }
+      return StudioState(
+        category: _start,
+        worn: worn,
+        placed: placed,
+        stack: [for (final k in (json['stack'] as List?) ?? const []) '$k'],
+        saved: saved is Map
+            ? UserFit(
+                id: '${saved['id']}',
+                name: '${saved['name']}',
+                pieces: worn,
+                published: saved['published'] == true,
+                publishedFitId: saved['publishedFitId'] as String?,
+              )
+            : null,
+        dirty: true,
+      );
+    } catch (_) {
+      // Written by a different build and unreadable: start clean.
+      return null;
+    }
+  }
+
+  Future<void> _freshenWardrobe() async {
+    try {
+      final items = await ref.read(wardrobeRepositoryProvider).items();
+      if (!ref.mounted) return;
+      final images = {for (final i in items) i.id: i.image};
+      state = state.copyWith(
+        worn: {
+          for (final e in state.worn.entries)
+            e.key: e.value.fromWardrobe && images[e.value.id] != null
+                ? e.value.withImage(images[e.value.id]!)
+                : e.value,
+        },
+      );
+    } catch (_) {
+      // Offline: the pieces keep their places and names.
+    }
+  }
+
+  /// Puts every piece of [fit] on the canvas in place of what's there. False
+  /// when none of its pieces can be used.
+  bool wearFit(Outfit fit) {
+    final worn = wornOfOutfit(fit);
+    if (worn.isEmpty) return false;
+    state = StudioState(
+      category: _start,
+      worn: worn,
+      stack: worn.keys.toList(),
+      history: _pushed,
+      dirty: true,
+    );
+    return true;
+  }
+
+  /// Puts [pieces] of the user's own on the canvas (a day's outfit from their
+  /// photos).
+  void wearPieces(Map<String, StudioPiece> pieces) => state = StudioState(
+    category: _start,
+    worn: pieces,
+    stack: pieces.keys.toList(),
+    history: _pushed,
+    fromWardrobe: true,
+    dirty: true,
+  );
 
   void setCategory(String c) => state = state.copyWith(category: c);
 
@@ -298,9 +488,11 @@ class StudioController extends Notifier<StudioState> {
       }
     }
     if (!ref.mounted || next.isEmpty) return;
-    state = state.copyWith(
+    // A fit of its own: it never overwrites the saved one being edited.
+    state = StudioState(
+      category: state.category,
+      fromWardrobe: state.fromWardrobe,
       worn: next,
-      placed: const {},
       stack: next.keys.toList(),
       history: _pushed,
       dirty: true,
@@ -313,18 +505,23 @@ class StudioController extends Notifier<StudioState> {
     if (state.history.isEmpty) return;
     final h = [...state.history];
     final prev = h.removeLast();
-    state = state.copyWith(
+    state = StudioState(
+      category: state.category,
       worn: prev.worn,
       placed: prev.placed,
       stack: prev.stack,
+      fromWardrobe: state.fromWardrobe,
+      saved: prev.saved ?? state.saved,
       history: h,
       dirty: true,
     );
   }
 
+  /// Clears the canvas; undo brings it back.
   void reset() => state = StudioState(
     category: _start,
     worn: const {},
+    history: state.worn.isEmpty ? const [] : _pushed,
     fromWardrobe: state.fromWardrobe,
   );
 
@@ -348,10 +545,12 @@ class StudioController extends Notifier<StudioState> {
     );
   }
 
-  /// Switches the piece source and starts a fresh canvas.
+  /// Switches the piece source and starts a fresh canvas; undo brings the old
+  /// one back.
   void useSource({required bool wardrobe}) => state = StudioState(
     category: _start,
     worn: const {},
+    history: state.worn.isEmpty ? const [] : _pushed,
     fromWardrobe: wardrobe,
   );
 
@@ -370,10 +569,16 @@ class StudioController extends Notifier<StudioState> {
         );
     // The server has all of it now: drop what older builds kept here.
     await ref.read(localStoreProvider).forgetStudioFit(fit.id);
-    if (ref.mounted) state = state.copyWith(saved: fit, dirty: false);
+    if (ref.mounted) {
+      state = state.copyWith(saved: fit, dirty: false);
+      keepDraftNow();
+    }
     ref.invalidate(libraryProvider);
     return fit;
   }
+
+  /// The saved fit went on or off the user's profile.
+  void published(UserFit fit) => state = state.copyWith(saved: fit);
 }
 
 /// A saved fit's pieces by canvas key. Fits saved before the API kept every

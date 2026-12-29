@@ -1,9 +1,11 @@
+import '../api/api_client.dart';
 import '../mock/mock_content.dart';
 import '../models/ootd.dart';
 
-/// Creator posts (OOTDs), stories, comments, reactions and DMs: the social
-/// layer. It isn't in the v1 backend (founder decision: no social layer), so
-/// only a mock exists; the UI that shows it says "coming after beta" when used.
+/// Loose outfit-of-the-day posts with stories, comments and DMs. Drip doesn't
+/// have them: people publish fits from the Studio and they live on profiles.
+/// The app runs on [NoPostsRepository]; the mock only feeds tests of the
+/// screens that remain.
 abstract interface class PostsRepository {
   Future<List<Ootd>> feed();
   Future<List<Story>> stories();
@@ -16,6 +18,37 @@ abstract interface class PostsRepository {
   Future<List<OotdComment>> comments(String ootdId);
   Future<OotdComment> addComment(String ootdId, String text);
   Future<void> recordShare(String ootdId);
+}
+
+/// There are no posts.
+class NoPostsRepository implements PostsRepository {
+  const NoPostsRepository();
+
+  static Never _none() =>
+      throw const ApiException(404, 'That post is not on Drip any more');
+
+  @override
+  Future<List<Ootd>> feed() async => const [];
+  @override
+  Future<List<Story>> stories() async => const [];
+  @override
+  Future<Ootd?> ootd(String id) async => null;
+  @override
+  Future<Ootd> setLiked(String id, {required bool liked}) async => _none();
+  @override
+  Future<Ootd> setSaved(String id, {required bool saved}) async => _none();
+  @override
+  Future<Ootd> publish(Ootd post) async => _none();
+  @override
+  Future<void> sendReaction(String ootdId, String reaction) async => _none();
+  @override
+  Future<void> sendMessage(String ootdId, String message) async => _none();
+  @override
+  Future<List<OotdComment>> comments(String ootdId) async => const [];
+  @override
+  Future<OotdComment> addComment(String ootdId, String text) async => _none();
+  @override
+  Future<void> recordShare(String ootdId) async {}
 }
 
 class MockPostsRepository implements PostsRepository {

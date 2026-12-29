@@ -179,7 +179,7 @@ class _SignInViewState extends ConsumerState<SignInView> {
                                   )
                                 : const SizedBox(width: double.infinity),
                           ),
-                          TextAction(
+                          QuietAction(
                             'What Drip does with your data',
                             onTap: () => context.push('/privacy'),
                           ),

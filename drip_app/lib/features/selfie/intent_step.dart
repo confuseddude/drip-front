@@ -33,11 +33,7 @@ class IntentStep extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           'I’ll guide the framing and light. One tap and we’re in.',
-          style: AppText.manrope(
-            13,
-            color: AppColors.muted,
-            lineHeight: 19,
-          ),
+          style: AppText.manrope(13, color: AppColors.muted, lineHeight: 19),
         ),
         const SizedBox(height: 18),
         for (final intent in SelfieIntent.values) ...[
@@ -80,10 +76,7 @@ class IntentStep extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           intent.blurb,
-                          style: AppText.manrope(
-                            12,
-                            color: AppColors.muted,
-                          ),
+                          style: AppText.manrope(12, color: AppColors.muted),
                         ),
                       ],
                     ),

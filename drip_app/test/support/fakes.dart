@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:drip/data/providers.dart';
 import 'package:drip/data/repositories/account_repository.dart';
+import 'package:drip/data/repositories/activity_repository.dart';
 import 'package:drip/data/repositories/auth_repository.dart';
 import 'package:drip/data/repositories/colour_repository.dart';
 import 'package:drip/data/repositories/discovery_repository.dart';
 import 'package:drip/data/repositories/feed_repository.dart';
 import 'package:drip/data/repositories/outfit_repository.dart';
+import 'package:drip/data/repositories/posts_repository.dart';
 import 'package:drip/data/repositories/report_repository.dart';
+import 'package:drip/data/repositories/social_repository.dart';
 import 'package:drip/data/repositories/studio_repository.dart';
 import 'package:drip/data/repositories/stylist_repository.dart';
 import 'package:drip/data/repositories/tryon_repository.dart';
@@ -86,6 +89,10 @@ List<Override> testOverrides(
   ReportRepository? reports,
   TryOnRepository? tryOns,
   WishlistRepository? wishlist,
+  SocialRepository? social,
+  ActivityRepository? activity,
+  WardrobeRepository? wardrobe,
+  StudioRepository? studio,
   bool hints = false,
 }) => [
   sharedPreferencesProvider.overrideWithValue(prefs),
@@ -101,16 +108,27 @@ List<Override> testOverrides(
   outfitRepositoryProvider.overrideWith(
     (_) => outfits ?? MockOutfitRepository(),
   ),
-  wardrobeRepositoryProvider.overrideWith((_) => MockWardrobeRepository()),
+  wardrobeRepositoryProvider.overrideWith(
+    (_) => wardrobe ?? MockWardrobeRepository(),
+  ),
   wardrobeImportRepositoryProvider.overrideWith(
     (_) => MockWardrobeImportRepository(),
   ),
   notificationsProvider.overrideWithValue(const NoNotifications()),
-  studioRepositoryProvider.overrideWith((_) => MockStudioRepository()),
+  studioRepositoryProvider.overrideWith(
+    (_) => studio ?? MockStudioRepository(),
+  ),
   tryOnRepositoryProvider.overrideWith((_) => tryOns ?? MockTryOnRepository()),
   wishlistRepositoryProvider.overrideWith(
     (_) => wishlist ?? MockWishlistRepository(),
   ),
+  socialRepositoryProvider.overrideWith(
+    (_) => social ?? MockSocialRepository(),
+  ),
+  activityRepositoryProvider.overrideWith(
+    (_) => activity ?? MockActivityRepository(),
+  ),
+  postsRepositoryProvider.overrideWith((_) => MockPostsRepository()),
   reportRepositoryProvider.overrideWith(
     (_) => reports ?? MockReportRepository(),
   ),

@@ -222,7 +222,7 @@ class _MyModelScreenState extends ConsumerState<MyModelScreen> {
         const SizedBox(height: 10),
       ],
       Center(
-        child: TextAction(
+        child: QuietAction(
           _deleting ? 'Deleting…' : 'Delete my photos and model',
           color: AppColors.red,
           onTap: _deleting ? null : _delete,

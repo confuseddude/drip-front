@@ -5,24 +5,23 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/format.dart';
 import '../../core/widgets/drip_image.dart';
-import '../../core/widgets/glass.dart';
 import '../../core/widgets/overlays.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/tap.dart';
-import '../../core/widgets/top_bar.dart';
-import '../../data/mock/mock_content.dart';
 import '../../data/models/studio.dart';
 import '../../data/providers.dart';
 import '../../routing/main_shell.dart';
+import '../hints/hints.dart';
 import '../outfits/outfit_controller.dart';
+import '../photoshoot/scenes.dart';
+import '../profile/page_kit.dart';
 import '../wardrobe/wardrobe_controller.dart';
 import 'fit_canvas.dart';
 import 'studio_controller.dart';
-import '../hints/hints.dart';
 
-/// Drip Studio: where you make your own fits (a blank canvas, pieces from
-/// the catalogue or your wardrobe), keep them, and later see your Gen photos.
+/// Drip Studio: where you make your own fits. The canvas comes first (yours,
+/// if you left one half done), then everything you've made.
 class StudioHomeScreen extends ConsumerWidget {
   const StudioHomeScreen({super.key});
 
@@ -31,62 +30,63 @@ class StudioHomeScreen extends ConsumerWidget {
     context.push('/studio/builder');
   }
 
+  Future<void> _fromWardrobe(BuildContext context, WidgetRef ref) async {
+    try {
+      final items = await ref.read(wardrobeProvider.future);
+      if (!context.mounted) return;
+      if (items.isEmpty) {
+        showDripToast(
+          context,
+          'Your wardrobe is empty. Add a few pieces first',
+        );
+        context.go('/wardrobe');
+        return;
+      }
+    } catch (_) {
+      if (!context.mounted) return;
+    }
+    _open(context, ref, wardrobe: true);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lib = ref.watch(libraryProvider);
     final mine = lib.value?.mine ?? const <UserFit>[];
-    final gen = lib.value?.gen ?? const <GenJob>[];
+    final studio = ref.watch(studioProvider);
+    final going = studio.unsaved;
+    final text = AppText.manrope(15, color: AppColors.muted, lineHeight: 22);
 
     return ShellPage(
-      child: Column(
-        children: [
-          const DripTopBar(title: 'DRIP STUDIO'),
-          Expanded(
-            child: RefreshIndicator(
-              color: context.palette.accent,
-              backgroundColor: AppColors.surface,
-              onRefresh: () async {
-                ref.invalidate(libraryProvider);
-                await ref.read(libraryProvider.future);
-              },
-              child: ListView(
-                // A tab root draws under the floating bar: clear it.
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  4,
-                  16,
-                  24 + MediaQuery.paddingOf(context).bottom,
-                ),
-                children: [
-                  HintAnchor(
-                    id: 'studio.new',
-                    child: _NewFitCard(
-                      onTap: () => _open(context, ref, wardrobe: false),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
+      child: RefreshIndicator(
+        color: context.palette.accent,
+        backgroundColor: AppColors.surface,
+        onRefresh: () async {
+          ref.invalidate(libraryProvider);
+          await ref.read(libraryProvider.future);
+        },
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final side = box.maxWidth > 760
+                ? (box.maxWidth - 720) / 2
+                : kGutter;
+            return CustomScrollView(
+              slivers: [
+                const SliverToBoxAdapter(child: PageHead('Studio')),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(side, 4, side, 0),
+                  sliver: SliverList.list(
                     children: [
-                      Expanded(
-                        child: _SmallCard(
-                          icon: Icons.checkroom_rounded,
-                          title: 'From my wardrobe',
-                          subtitle: 'Your own pieces',
-                          onTap: () async {
-                            await ref.read(wardrobeProvider.future);
-                            if (context.mounted) {
-                              _open(context, ref, wardrobe: true);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _SmallCard(
-                          icon: Icons.shuffle_rounded,
-                          title: 'Surprise me',
-                          subtitle: 'A random fit to riff on',
-                          onTap: () {
+                      HintAnchor(
+                        id: 'studio.new',
+                        child: _Bench(
+                          studio: studio,
+                          going: going,
+                          onOpen: () => going
+                              ? context.push('/studio/builder')
+                              : _open(context, ref, wardrobe: false),
+                          onNew: () => _open(context, ref, wardrobe: false),
+                          onWardrobe: () => _fromWardrobe(context, ref),
+                          onSurprise: () {
                             ref.read(studioProvider.notifier)
                               ..useSource(wardrobe: false)
                               ..randomize();
@@ -94,66 +94,154 @@ class StudioHomeScreen extends ConsumerWidget {
                           },
                         ),
                       ),
+                      const SizedBox(height: 30),
+                      const _PhotoStudioDoor(),
+                      const SizedBox(height: 30),
+                      Text('Your fits', style: AppText.display(19)),
+                      const SizedBox(height: 12),
+                      if (lib.hasError && mine.isEmpty)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                "Couldn't load your fits.",
+                                style: text,
+                              ),
+                            ),
+                            PillButton(
+                              'Try again',
+                              onTap: () => ref.invalidate(libraryProvider),
+                            ),
+                          ],
+                        )
+                      else if (lib.hasValue && mine.isEmpty)
+                        Text(
+                          'Nothing saved yet. The fits you build and save '
+                          'live here, and only you can see them until you say '
+                          'so.',
+                          style: text,
+                        ),
                     ],
                   ),
-                  const SizedBox(height: 28),
-                  _SectionHeader(
-                    'YOUR FITS',
-                    count: mine.isEmpty ? null : mine.length,
+                ),
+                if (lib.isLoading && !lib.hasValue)
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: side),
+                    sliver: const SliverToBoxAdapter(
+                      child: ShimmerScope(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: AspectRatio(
+                                aspectRatio: 9 / 16,
+                                child: Skeleton(radius: 18),
+                              ),
+                            ),
+                            SizedBox(width: 14),
+                            Expanded(
+                              child: AspectRatio(
+                                aspectRatio: 9 / 16,
+                                child: Skeleton(radius: 18),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  if (mine.isEmpty)
-                    _EmptyNote(
-                      lib.isLoading
-                          ? 'Loading your fits…'
-                          : 'Fits you build and save land here.',
-                    )
-                  else
-                    SizedBox(
-                      // Canvas (118 wide at 9:16 = 210) + name + meta.
-                      height: 262,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: mine.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => _FitCard(
-                          fit: mine[i],
-                          onTap: () {
-                            ref.read(studioProvider.notifier).load(mine[i]);
-                            context.push('/studio/builder');
-                          },
-                        ),
-                      ),
+                if (mine.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: side),
+                    sliver: StudioFitGrid(
+                      fits: mine,
+                      width: box.maxWidth - side * 2,
                     ),
-                  const SizedBox(height: 28),
-                  const _SectionHeader('GEN PHOTOS'),
-                  const SizedBox(height: 12),
-                  if (gen.isEmpty)
-                    _GenPlaceholder(
-                      onTap: () =>
-                          showAfterBeta(context, 'AI photoshoots of your fits'),
-                    )
-                  else
-                    SizedBox(
-                      height: 170,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: gen.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 10),
-                        itemBuilder: (context, i) => ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: SizedBox(
-                            width: 120,
-                            child: DripImage(gen[i].outputUrl ?? ''),
-                          ),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 28),
-                  _TaylorPromo(onTap: () => context.push('/stylist')),
-                ],
-              ),
+                  ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    // A tab root draws under the floating bar: clear it.
+                    height: 28 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The user's Studio fits as a lazy grid of canvases. Tap opens one.
+class StudioFitGrid extends ConsumerWidget {
+  const StudioFitGrid({super.key, required this.fits, required this.width});
+  final List<UserFit> fits;
+  final double width;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final columns = columnsFor(width, tile: 172);
+    final tile = (width - 14 * (columns - 1)) / columns;
+    final line = MediaQuery.textScalerOf(context).scale(19);
+    return SliverGrid.builder(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: 14,
+        mainAxisSpacing: 18,
+        mainAxisExtent: tile * 16 / 9 + 10 + line,
+      ),
+      itemCount: fits.length,
+      itemBuilder: (context, i) => StudioFitTile(fit: fits[i]),
+    );
+  }
+}
+
+/// A Studio fit drawn as its canvas, with its name under it.
+class StudioFitTile extends ConsumerWidget {
+  const StudioFitTile({super.key, required this.fit});
+  final UserFit fit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.read(localStoreProvider);
+    return Tap(
+      onTap: () {
+        ref.read(studioProvider.notifier).load(fit);
+        context.push('/studio/builder');
+      },
+      scale: 0.97,
+      semanticLabel:
+          'Open ${fit.name}${fit.published ? ', on your profile' : ''}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: FitCanvas(
+              worn: wornForFit(fit, store),
+              placed: placementForFit(fit, store),
+              stack: fit.stack,
+              compact: true,
+              radius: 18,
             ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  fit.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.manrope(14, weight: FontWeight.w700),
+                ),
+              ),
+              if (fit.published)
+                const Icon(
+                  Icons.public_rounded,
+                  size: 16,
+                  color: AppColors.muted,
+                ),
+            ],
           ),
         ],
       ),
@@ -161,277 +249,161 @@ class StudioHomeScreen extends ConsumerWidget {
   }
 }
 
-/// The main way in: a blank canvas, previewed with its "add" outlines.
-class _NewFitCard extends StatelessWidget {
-  const _NewFitCard({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.palette.accent;
-    return Tap(
-      onTap: onTap,
-      scale: 0.98,
-      semanticLabel: 'Start a new fit on a blank canvas',
-      child: Glass(
-        radius: 24,
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            const SizedBox(
-              width: 104,
-              child: IgnorePointer(child: FitCanvas(worn: {}, radius: 14)),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'BLANK CANVAS',
-                    style: AppText.mono(10, color: accent, letterSpacing: 1.6),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'BUILD YOUR\nOWN FIT',
-                    style: AppText.display(20, lineHeight: 24),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Pick pieces from the Drip catalogue. Each one lands '
-                    'in its place on the canvas.',
-                    style: AppText.manrope(
-                      12,
-                      color: AppColors.muted,
-                      lineHeight: 17,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'START A NEW FIT  →',
-                    style: AppText.mono(
-                      11,
-                      color: accent,
-                      weight: FontWeight.w500,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallCard extends StatelessWidget {
-  const _SmallCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
+/// The canvas on the table: the unsaved one, or a blank one to start on.
+class _Bench extends StatelessWidget {
+  const _Bench({
+    required this.studio,
+    required this.going,
+    required this.onOpen,
+    required this.onNew,
+    required this.onWardrobe,
+    required this.onSurprise,
   });
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+  final StudioState studio;
+  final bool going;
+  final VoidCallback onOpen;
+  final VoidCallback onNew;
+  final VoidCallback onWardrobe;
+  final VoidCallback onSurprise;
 
   @override
   Widget build(BuildContext context) {
-    return Tap(
-      onTap: onTap,
-      scale: 0.97,
-      semanticLabel: title,
-      child: Glass(
-        radius: 18,
-        thickness: GlassThickness.thin,
-        shadow: false,
-        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 20, color: context.palette.accent),
-            const SizedBox(height: 12),
-            Text(title, style: AppText.manrope(13, weight: FontWeight.w700)),
-            const SizedBox(height: 2),
-            Text(subtitle, style: AppText.manrope(11, color: AppColors.muted)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A saved fit, drawn as a small canvas.
-class _FitCard extends StatelessWidget {
-  const _FitCard({required this.fit, required this.onTap});
-  final UserFit fit;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final meta = [
-      if (fit.dripRate != null) '✦ ${fit.dripRate}',
-      if ((fit.price ?? 0) > 0) formatPrice(fit.price!),
-    ].join('  ·  ');
-    return Tap(
-      onTap: onTap,
-      scale: 0.97,
-      semanticLabel: 'Open ${fit.name}',
-      child: SizedBox(
-        width: 118,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Consumer(
-              builder: (context, ref, _) => FitCanvas(
-                worn: wornForFit(fit, ref.read(localStoreProvider)),
-                placed: placementForFit(fit, ref.read(localStoreProvider)),
-                stack: fit.stack,
-                compact: true,
-                radius: 14,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              fit.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.manrope(12, weight: FontWeight.w700),
-            ),
-            if (meta.isNotEmpty)
-              Text(meta, style: AppText.mono(9, color: AppColors.muted)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GenPlaceholder extends StatelessWidget {
-  const _GenPlaceholder({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tap(
-      onTap: onTap,
-      scale: 0.98,
-      semanticLabel: 'Gen photos, coming after beta',
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.elevated),
-        ),
+    Widget link(IconData icon, String label, VoidCallback go) => Tap(
+      onTap: go,
+      semanticLabel: label,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           children: [
-            const Icon(
-              Icons.auto_awesome_rounded,
-              size: 22,
-              color: AppColors.muted,
-            ),
-            const SizedBox(width: 14),
+            Icon(icon, size: 20, color: AppColors.cream),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'See yourself in your fits. AI photoshoots of the looks you '
-                'build will live here.',
-                style: AppText.manrope(
-                  12,
-                  color: AppColors.muted,
-                  lineHeight: 17,
+                label,
+                style: AppText.manrope(14.5, weight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, box) => Row(
+        children: [
+          SizedBox(
+            width: (box.maxWidth * 0.46).clamp(120.0, 250.0),
+            child: Tap(
+              onTap: onOpen,
+              scale: 0.98,
+              semanticLabel: going
+                  ? 'Carry on with your unsaved fit'
+                  : 'Start a fit on a blank canvas',
+              child: IgnorePointer(
+                child: FitCanvas(
+                  worn: studio.unsaved ? studio.worn : const {},
+                  placed: studio.unsaved ? studio.placed : const {},
+                  stack: studio.unsaved ? studio.stack : const [],
+                  compact: going,
+                  radius: 20,
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            Text(
-              'AFTER BETA',
-              style: AppText.mono(9, color: AppColors.dim, letterSpacing: 1),
+          ),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  going ? 'Where you left off' : 'Make a fit from scratch',
+                  style: AppText.display(20, lineHeight: 25),
+                ),
+                const SizedBox(height: 14),
+                PillButton(
+                  going ? 'Carry on' : 'Start',
+                  kind: PillKind.accent,
+                  onTap: onOpen,
+                ),
+                const SizedBox(height: 10),
+                if (going) link(Icons.add_rounded, 'New fit', onNew),
+                link(Icons.checkroom_rounded, 'Use my clothes', onWardrobe),
+                link(Icons.shuffle_rounded, 'Surprise me', onSurprise),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.text, {this.count});
-  final String text;
-  final int? count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text(text, style: AppText.display(14)),
-        if (count != null) ...[
-          const SizedBox(width: 8),
-          Text(
-            '$count'.padLeft(2, '0'),
-            style: AppText.mono(10, color: AppColors.dim),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _EmptyNote extends StatelessWidget {
-  const _EmptyNote(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(text, style: AppText.manrope(12, color: AppColors.muted));
-  }
-}
-
-class _TaylorPromo extends StatelessWidget {
-  const _TaylorPromo({required this.onTap});
-  final VoidCallback onTap;
+/// The way into the photo studio: one of its places, full width.
+class _PhotoStudioDoor extends StatelessWidget {
+  const _PhotoStudioDoor();
 
   @override
   Widget build(BuildContext context) {
     return Tap(
-      onTap: onTap,
-      scale: 0.98,
-      semanticLabel: 'Ask Taylor, the AI stylist',
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.elevated),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 32,
-              height: 32,
-              child: ClipOval(child: DripImage(MockContent.taylorAvatarSmall)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Stuck? Ask Taylor',
-                    style: AppText.manrope(13, weight: FontWeight.w700),
-                  ),
-                  Text(
-                    'Pick an occasion and a vibe, get a fit.',
-                    style: AppText.manrope(11, color: AppColors.muted),
-                  ),
-                ],
+      onTap: () => context.push('/photoshoot'),
+      scale: 0.985,
+      semanticLabel: 'Photo studio. Your fits, shot somewhere good',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22 * context.palette.roundness),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 176),
+          child: Stack(
+            alignment: Alignment.bottomLeft,
+            children: [
+              Positioned.fill(
+                child: DripImage(
+                  sceneImage('neon-street')!,
+                  alignment: const Alignment(0, 0.35),
+                  logicalWidth: 720,
+                ),
               ),
-            ),
-            Text('→', style: AppText.inter(16, color: context.palette.accent)),
-          ],
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Color(0xD9080A12), Color(0x33080A12)],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Photo studio',
+                      style: AppText.display(
+                        21,
+                        color: const Color(0xFFF1ECE0),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 250),
+                      child: Text(
+                        'You, in your fit, shot somewhere good. Ready to post.',
+                        style: AppText.manrope(
+                          14,
+                          weight: FontWeight.w600,
+                          lineHeight: 20,
+                          color: const Color(0xFFF1ECE0),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

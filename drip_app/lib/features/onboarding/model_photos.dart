@@ -398,7 +398,7 @@ class _Agree extends StatelessWidget {
           child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              TextAction(
+              QuietAction(
                 'How we treat your photos',
                 color: AppColors.cream,
                 onTap: () => context.push('/privacy'),

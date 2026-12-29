@@ -62,6 +62,8 @@ class StudioPiece {
     this.brand,
     this.subcategory,
     this.buyUrl,
+    this.hex,
+    this.colour,
   });
   final String id;
   final String name;
@@ -75,6 +77,12 @@ class StudioPiece {
 
   /// The product page on its store; null for wardrobe pieces.
   final String? buyUrl;
+
+  /// Its main colour (0xFFRRGGBB), when the server knows it.
+  final int? hex;
+
+  /// Its colour in a word ("navy"), when the server sends one.
+  final String? colour;
 
   /// Studio category label (OUTERWEAR, TOPS, BOTTOMS, FOOTWEAR…).
   final String category;
@@ -99,8 +107,49 @@ class StudioPiece {
       brand: json['brand'] as String?,
       subcategory: json['subcategory'] as String?,
       buyUrl: json['buyUrl'] as String?,
+      hex: _hex(json['hex']),
+      colour: json['colour'] as String?,
     );
   }
+
+  /// The same piece with a fresh link to its picture.
+  StudioPiece withImage(String url) => StudioPiece(
+    id: id,
+    name: name,
+    category: category,
+    image: url,
+    price: price,
+    source: source,
+    brand: brand,
+    subcategory: subcategory,
+    buyUrl: buyUrl,
+    hex: hex,
+    colour: colour,
+  );
+
+  static int? _hex(Object? v) {
+    if (v is! String) return null;
+    final h = v.replaceFirst('#', '');
+    final n = h.length == 6 ? int.tryParse(h, radix: 16) : null;
+    return n == null ? null : 0xFF000000 | n;
+  }
+
+  /// The wire shape [fromJson] reads, for keeping an unsaved canvas on the
+  /// phone.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'slot': StudioSlots.slot(category),
+    'image': image,
+    if (price > 0) 'price': {'amount': price},
+    'source': source,
+    'brand': ?brand,
+    'subcategory': ?subcategory,
+    'buyUrl': ?buyUrl,
+    if (hex != null)
+      'hex': '#${(hex! & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+    'colour': ?colour,
+  };
 }
 
 /// The Studio's categories and the API slots behind them

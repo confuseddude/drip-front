@@ -8,6 +8,7 @@ import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/overlays.dart';
 import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/tap.dart';
 import 'onboarding_data.dart';
@@ -251,8 +252,8 @@ class BigButton extends StatelessWidget {
 }
 
 /// A plain text action with a full-size touch target ("Skip").
-class TextAction extends StatelessWidget {
-  const TextAction(
+class QuietAction extends StatelessWidget {
+  const QuietAction(
     this.label, {
     super.key,
     required this.onTap,
@@ -263,27 +264,8 @@ class TextAction extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Tap(
-    onTap: onTap,
-    semanticLabel: label,
-    child: ExcludeSemantics(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: AppText.manrope(14, weight: FontWeight.w700, color: color),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      TextAction(label, onTap: onTap, color: color);
 }
 
 /// The accent disc with a check that lands on a picked tile.

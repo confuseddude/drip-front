@@ -45,7 +45,7 @@ class TryOnRequest {
     if (garmentIds.isNotEmpty) 'garmentIds': garmentIds,
     'genId': ?genId,
     'sceneId': ?sceneId,
-    'kind': genId != null ? 'photo' : 'tryon',
+    'kind': genId != null || sceneId != null ? 'photo' : 'tryon',
   };
 
   /// Two taps on the same thing are one try-on.
@@ -145,6 +145,9 @@ class TryOnJob {
     position: position,
     errorCode: errorCode,
   );
+
+  /// Made in the photo studio. A plain try-on has the `studio` backdrop.
+  bool get isPhoto => kind == 'photo';
 
   factory TryOnJob.fromJson(Map<String, dynamic> json) => TryOnJob(
     id: '${json['id'] ?? json['jobId']}',

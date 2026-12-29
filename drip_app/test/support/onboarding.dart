@@ -70,8 +70,11 @@ class ReasonedFeed extends MockFeedRepository {
   ];
 
   @override
-  Future<FeedPage> page({String? cursor, String? occasion}) async =>
-      FeedPage(items: fits);
+  Future<FeedPage> page({
+    String? cursor,
+    String? occasion,
+    String? brand,
+  }) async => FeedPage(items: fits);
 }
 
 /// A phone with [has] installed. [takes]: whether an app accepts a link.

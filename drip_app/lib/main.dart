@@ -31,9 +31,8 @@ Future<void> _start() async {
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
-  SystemChrome.setPreferredOrientations(const [
-    DeviceOrientation.portraitUp,
-  ]).ignore();
+  SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp])
+      .ignore();
 
   // Android's system Photo Picker: the user picks, the app sees only those
   // photos, and no gallery permission is ever asked for (Google Play's photo

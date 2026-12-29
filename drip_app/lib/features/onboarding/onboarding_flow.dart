@@ -481,7 +481,7 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           if (onSkip != null)
-            TextAction('Skip', onTap: onSkip)
+            QuietAction('Skip', onTap: onSkip)
           else
             const SizedBox(width: 14),
         ],
@@ -593,7 +593,7 @@ class _Welcome extends StatelessWidget {
                       ),
                       const SizedBox(height: 18),
                       BigButton('Find my fits', onPressed: onStart),
-                      TextAction(
+                      QuietAction(
                         'I already have an account',
                         color: AppColors.cream,
                         onTap: onSignIn,

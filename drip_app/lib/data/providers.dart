@@ -70,9 +70,8 @@ final accountProvider = FutureProvider<Account>(
 
 // ------------------------------------------------------------------------
 // Repositories. The app talks to the Drip API; tests override these with
-// the Mock* implementations. Social and posts have no backend in v1 (no
-// social layer), so only their mocks exist, and the UI built on them says
-// "coming after beta" when used.
+// the Mock* implementations, which hold sample people and content and never
+// run in the app itself.
 // ------------------------------------------------------------------------
 
 final feedRepositoryProvider = Provider<FeedRepository>(
@@ -129,13 +128,13 @@ final reportRepositoryProvider = Provider<ReportRepository>(
 );
 
 final postsRepositoryProvider = Provider<PostsRepository>(
-  (ref) => MockPostsRepository(),
+  (ref) => const NoPostsRepository(),
 );
 
 final socialRepositoryProvider = Provider<SocialRepository>(
-  (ref) => MockSocialRepository(ref.watch(localStoreProvider)),
+  (ref) => ApiSocialRepository(ref.watch(apiClientProvider)),
 );
 
 final activityRepositoryProvider = Provider<ActivityRepository>(
-  (ref) => MockActivityRepository(),
+  (ref) => ApiActivityRepository(ref.watch(apiClientProvider)),
 );

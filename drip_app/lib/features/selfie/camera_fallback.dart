@@ -72,7 +72,11 @@ class CameraFallback extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 22),
-              AppButton(label: 'TAKE A PHOTO', height: 44, onPressed: onTakePhoto),
+              AppButton(
+                label: 'TAKE A PHOTO',
+                height: 44,
+                onPressed: onTakePhoto,
+              ),
               const SizedBox(height: 10),
               AppButton(
                 label: 'CHOOSE FROM LIBRARY',

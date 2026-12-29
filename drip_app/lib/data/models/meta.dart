@@ -2,13 +2,21 @@ import 'tryon.dart';
 
 /// A `{ id, label }` option from `GET /meta`.
 class MetaOption {
-  const MetaOption(this.id, this.label);
+  const MetaOption(this.id, this.label, {this.blurb = ''});
   final String id;
   final String label;
 
+  /// A line about it, for the lists that have one (photo studio scenes).
+  final String blurb;
+
   static List<MetaOption> listFrom(Object? json) => [
     for (final o in (json as List?) ?? const [])
-      if (o is Map) MetaOption('${o['id']}', '${o['label'] ?? o['id']}'),
+      if (o is Map)
+        MetaOption(
+          '${o['id']}',
+          '${o['label'] ?? o['id']}',
+          blurb: '${o['blurb'] ?? ''}',
+        ),
   ];
 }
 

@@ -22,22 +22,19 @@ export '../core/tab_direction.dart';
 NavTab? navTabFor(String path) {
   bool starts(String p) => path == p || path.startsWith('$p/');
 
-  if (starts('/home') ||
-      starts('/discover') ||
-      starts('/search') ||
-      starts('/tryons') ||
-      starts('/photoshoot')) {
+  if (starts('/home') || starts('/search') || starts('/tryons')) {
     return NavTab.home;
   }
   if (starts('/scroll')) return NavTab.scroll;
   if (starts('/studio')) return NavTab.studio;
-  if (starts('/wardrobe') || starts('/saved') || starts('/outfit')) {
+  if (starts('/wardrobe') || starts('/outfit')) {
     return NavTab.wardrobe;
   }
   if (starts('/me') ||
       starts('/u') ||
       starts('/followers') ||
       starts('/following') ||
+      starts('/wishlist') ||
       starts('/activity') ||
       starts('/settings')) {
     return NavTab.you;

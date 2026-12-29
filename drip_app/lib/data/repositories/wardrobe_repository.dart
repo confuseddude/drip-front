@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../api/api_client.dart';
 import '../mock/mock_content.dart';
 import '../models/wardrobe.dart';
+import '../models/worn.dart';
 import 'local_store.dart';
 
 abstract interface class WardrobeRepository {
@@ -24,6 +25,18 @@ abstract interface class WardrobeRepository {
   // "In rotation" has no backend field yet, so it's kept on the device.
   Future<List<String>> rotationIds();
   Future<void> setRotation(String id, {required bool inRotation});
+
+  // The wear calendar: what was worn, and plans for days to come.
+  Future<List<WearEntry>> worn({required DateTime from, required DateTime to});
+  Future<WearEntry> logWorn(
+    DateTime day,
+    WearDraft draft, {
+    bool planned = false,
+  });
+
+  /// "Yes, I wore it": a plan becomes a day worn.
+  Future<void> confirmWorn(String id);
+  Future<void> removeWorn(String id);
 }
 
 class ApiWardrobeRepository implements WardrobeRepository {
@@ -80,6 +93,64 @@ class ApiWardrobeRepository implements WardrobeRepository {
     inRotation ? rotation.add(id) : rotation.remove(id);
     await _store.setRotation(rotation);
   }
+
+  @override
+  Future<List<WearEntry>> worn({
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final json = await _api.get(
+      '/wardrobe/worn',
+      query: {'from': isoDay(from), 'to': isoDay(to)},
+    ) as Map;
+    return [
+      for (final e in (json['entries'] ?? json['items']) as List? ?? const [])
+        if (e is Map) ?WearEntry.fromJson(e.cast<String, dynamic>()),
+    ];
+  }
+
+  // The day and the plan flag go under both names the endpoint has used, so
+  // either backend understands them.
+  @override
+  Future<WearEntry> logWorn(
+    DateTime day,
+    WearDraft draft, {
+    bool planned = false,
+  }) async {
+    final json = await _api.post('/wardrobe/worn', {
+      ...draft.toJson(),
+      'wornOn': isoDay(day),
+      'wornDate': isoDay(day),
+      'planned': planned,
+      'isPlanned': planned,
+    });
+    final sent = WearEntry(
+      id: '',
+      day: dayOf(day),
+      planned: planned,
+      itemIds: draft.itemIds,
+      fitId: draft.fitId,
+      userFitId: draft.userFitId,
+      genId: draft.genId,
+      title: draft.title,
+      image: draft.image,
+      note: draft.note,
+    );
+    final entry = json is Map
+        ? WearEntry.fromJson(json.cast<String, dynamic>())
+        : null;
+    return (entry ?? sent).copyWith(
+      image: entry?.image ?? draft.image,
+      title: entry?.title ?? draft.title,
+    );
+  }
+
+  @override
+  Future<void> confirmWorn(String id) =>
+      _api.patch('/wardrobe/worn/$id', {'planned': false, 'isPlanned': false});
+
+  @override
+  Future<void> removeWorn(String id) => _api.delete('/wardrobe/worn/$id');
 }
 
 /// Fixture wardrobe for tests. Uploads come back `processing` and turn
@@ -165,4 +236,51 @@ class MockWardrobeRepository implements WardrobeRepository {
   Future<void> setRotation(String id, {required bool inRotation}) async {
     inRotation ? _rotation.add(id) : _rotation.remove(id);
   }
+
+  final List<WearEntry> wornLog = [];
+  int _n = 0;
+
+  @override
+  Future<List<WearEntry>> worn({
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    await _latency(120);
+    return [
+      for (final e in wornLog)
+        if (!e.day.isBefore(dayOf(from)) && !e.day.isAfter(dayOf(to))) e,
+    ];
+  }
+
+  @override
+  Future<WearEntry> logWorn(
+    DateTime day,
+    WearDraft draft, {
+    bool planned = false,
+  }) async {
+    final e = WearEntry(
+      id: 'worn_${++_n}',
+      day: dayOf(day),
+      planned: planned,
+      itemIds: draft.itemIds,
+      fitId: draft.fitId,
+      userFitId: draft.userFitId,
+      genId: draft.genId,
+      title: draft.title,
+      image: draft.image,
+      note: draft.note,
+    );
+    wornLog.add(e);
+    return e;
+  }
+
+  @override
+  Future<void> confirmWorn(String id) async {
+    final i = wornLog.indexWhere((e) => e.id == id);
+    if (i >= 0) wornLog[i] = wornLog[i].copyWith(planned: false);
+  }
+
+  @override
+  Future<void> removeWorn(String id) async =>
+      wornLog.removeWhere((e) => e.id == id);
 }

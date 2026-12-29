@@ -5,22 +5,22 @@ import 'package:go_router/go_router.dart';
 import '../features/quiz/style_quiz.dart';
 import '../features/activity/activity_screen.dart';
 import '../features/auth/sign_in_screen.dart';
-import '../features/create/create_ootd_screen.dart';
 import '../core/motion.dart';
-import '../features/discover/discover_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/home/ootd_viewer_screen.dart';
+import '../data/models/worn.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/onboarding/style_editor_screen.dart';
 import '../features/scroll/fashion_scroll_screen.dart';
 import '../features/outfits/outfit_detail_screen.dart';
-import '../features/photoshoot/photoshoot_result_screen.dart';
+import '../features/photoshoot/photo_edit_screen.dart';
 import '../features/selfie/selfie_gallery_screen.dart';
 import '../features/selfie/selfie_screen.dart';
 import '../features/photoshoot/photoshoot_screen.dart';
 import '../features/profile/colour_theory_profile_screen.dart';
 import '../features/profile/my_profile_screen.dart';
 import '../features/profile/public_profile_screen.dart';
+import '../features/profile/wishlist_screen.dart';
 import '../features/search/search_results_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/session/session_controller.dart';
@@ -39,9 +39,10 @@ import '../features/stylist/taylor_screen.dart';
 import '../features/wardrobe/add_to_wardrobe_screen.dart';
 import '../features/tryon/tryon_view_screen.dart';
 import '../features/tryon/tryons_screen.dart';
+import '../features/wardrobe/calendar_screen.dart';
 import '../features/wardrobe/import/wardrobe_import_screen.dart';
 import '../features/wardrobe/item_detail_screen.dart';
-import '../features/wardrobe/saved_outfits_screen.dart';
+import '../features/wardrobe/log_fit_screen.dart';
 import '../features/wardrobe/wardrobe_screen.dart';
 import 'main_shell.dart';
 
@@ -246,6 +247,25 @@ final routerProvider = Provider<GoRouter>((ref) {
             cameraPage(state, const AddToWardrobeScreen()),
       ),
 
+      // The Studio's canvas and the photo studio take the whole screen.
+      _page('/studio/builder', (_) => const OutfitBuilderScreen()),
+      _page(
+        '/photoshoot',
+        (s) => PhotoshootScreen(
+          lookId: s.uri.queryParameters['look'],
+          sceneId: s.uri.queryParameters['scene'],
+        ),
+      ),
+      _page(
+        '/photoshoot/edit/:id',
+        (s) => PhotoEditScreen(jobId: s.pathParameters['id']!),
+      ),
+      GoRoute(path: '/photoshoot/result', redirect: (_, _) => '/photoshoot'),
+      // Older links: making a fit is the Studio, finding one is the Scroll.
+      GoRoute(path: '/create', redirect: (_, _) => '/studio/builder'),
+      GoRoute(path: '/saved', redirect: (_, _) => '/wardrobe?show=saved'),
+      GoRoute(path: '/discover', redirect: (_, _) => '/scroll'),
+
       // Screens hosted inside the bottom-navigation shell.
       ShellRoute(
         builder: (context, state, child) =>
@@ -271,8 +291,6 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ),
           ),
-          _page('/create', (_) => const CreateOotdScreen()),
-          _page('/discover', (_) => const DiscoverScreen(), fade: true),
           _page('/tryons', (_) => const TryOnsScreen()),
           _page('/search', (_) => const SearchScreen()),
           _page(
@@ -288,17 +306,29 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) =>
                 tabPage(state, const StudioHomeScreen()),
           ),
-          _page('/studio/builder', (_) => const OutfitBuilderScreen()),
           GoRoute(
             path: '/wardrobe',
-            pageBuilder: (context, state) =>
-                tabPage(state, const WardrobeScreen()),
+            pageBuilder: (context, state) => tabPage(
+              state,
+              WardrobeScreen(
+                key: ValueKey(state.uri.queryParameters['show']),
+                show: state.uri.queryParameters['show'],
+              ),
+            ),
+          ),
+          _page('/wardrobe/calendar', (_) => const CalendarScreen()),
+          _page(
+            '/wardrobe/calendar/:day',
+            (s) => LogFitScreen(
+              day: dayOf(
+                DateTime.tryParse(s.pathParameters['day']!) ?? DateTime.now(),
+              ),
+            ),
           ),
           _page(
             '/wardrobe/item/:id',
             (s) => ItemDetailScreen(itemId: s.pathParameters['id']!),
           ),
-          _page('/saved', (_) => const SavedOutfitsScreen()),
           GoRoute(
             path: '/me',
             pageBuilder: (context, state) =>
@@ -312,13 +342,19 @@ final routerProvider = Provider<GoRouter>((ref) {
             '/u/:handle',
             (s) => PublicProfileScreen(handle: s.pathParameters['handle']!),
           ),
+          _page(
+            '/u/:handle/wishlist',
+            (s) => PublicProfileScreen(
+              handle: s.pathParameters['handle']!,
+              wishlist: true,
+            ),
+          ),
+          _page('/wishlist', (_) => const WishlistScreen()),
           _page('/followers', (_) => const FollowersScreen()),
           _page('/following', (_) => const FollowingScreen()),
           _page('/activity', (_) => const ActivityScreen()),
           _page('/settings', (_) => const SettingsScreen()),
           _page('/admin/review', (_) => const ReviewScreen()),
-          _page('/photoshoot', (_) => const PhotoshootScreen()),
-          _page('/photoshoot/result', (_) => const PhotoshootResultScreen()),
         ],
       ),
     ],

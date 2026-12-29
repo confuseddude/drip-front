@@ -43,6 +43,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/scenes/
     - assets/icons/
     - assets/themes/
     - assets/brand/

@@ -8,8 +8,8 @@ import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/tap.dart';
 import 'social_controller.dart';
 
-/// Compact creator card (search results / featured creator). Resolves the
-/// account from its handle; falls back to a placeholder if it isn't known.
+/// One person in a list of results: picture, handle, and a line about their
+/// style when they've written one.
 class CreatorTile extends ConsumerWidget {
   const CreatorTile({super.key, required this.handle});
   final String handle;
@@ -17,73 +17,57 @@ class CreatorTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(userProvider(handle)).value;
+    final line = user?.tagline ?? '';
     return Tap(
       onTap: () => context.push('/u/$handle'),
       semanticLabel: '@$handle',
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.cream.withValues(alpha: 0.12)),
-        ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
         child: Row(
           children: [
-            SizedBox(
-              width: 36,
-              height: 36,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: user == null
+            ClipOval(
+              child: SizedBox.square(
+                dimension: 46,
+                child: (user?.avatar ?? '').isEmpty
                     ? ColoredBox(
                         color: AppColors.elevated,
                         child: Center(
                           child: Text(
-                            '✦',
-                            style: TextStyle(color: AppColors.muted),
+                            handle.isEmpty ? '' : handle[0].toUpperCase(),
+                            textScaler: TextScaler.noScaling,
+                            style: AppText.manrope(18, weight: FontWeight.w800),
                           ),
                         ),
                       )
-                    : DripImage(user.avatar),
+                    : DripImage(user!.avatar, logicalWidth: 46),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     '@$handle',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppText.manrope(13, weight: FontWeight.w700),
+                    style: AppText.manrope(15, weight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    (user?.tagline.isNotEmpty ?? false)
-                        ? user!.tagline
-                        : 'EST. 2077',
-                    style: AppText.mono(9, color: AppColors.muted),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  if (line.isNotEmpty)
+                    Text(
+                      line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.manrope(13, color: AppColors.muted),
+                    ),
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.cyan,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                'VIEW',
-                style: AppText.mono(
-                  9,
-                  color: AppColors.base,
-                  weight: FontWeight.w500,
-                ),
-              ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 22,
+              color: AppColors.muted,
             ),
           ],
         ),

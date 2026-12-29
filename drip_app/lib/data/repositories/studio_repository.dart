@@ -29,6 +29,16 @@ abstract interface class StudioRepository {
 
   Future<void> deleteFit(String id);
 
+  /// Puts a saved fit on the user's profile and in the Scroll under
+  /// [occasion] (an id from `GET /meta.occasions`). Refused with a 409 while
+  /// the user has no username, or once Drip has taken the fit down.
+  Future<UserFit> publish(
+    String id, {
+    required String occasion,
+    String? caption,
+  });
+  Future<void> unpublish(String id);
+
   /// Reserves a Gen credit and queues the render. 429 when credits run out.
   Future<GenJob> startGen({
     required String fitId,
@@ -137,6 +147,21 @@ class ApiStudioRepository implements StudioRepository {
   Future<void> deleteFit(String id) => _api.delete('/studio/fits/$id');
 
   @override
+  Future<UserFit> publish(
+    String id, {
+    required String occasion,
+    String? caption,
+  }) async => UserFit.fromJson(
+    (await _api.post('/studio/fits/$id/publish', {
+      'category': occasion,
+      'caption': ?caption,
+    }) as Map).cast<String, dynamic>(),
+  );
+
+  @override
+  Future<void> unpublish(String id) => _api.delete('/studio/fits/$id/publish');
+
+  @override
   Future<GenJob> startGen({
     required String fitId,
     String? sceneId,
@@ -188,8 +213,9 @@ class MockStudioRepository implements StudioRepository {
       0,
       (a, p) => a + p.id.codeUnits.fold(0, (x, c) => x + c),
     );
-    return UserFit(
-      id: id ?? 'uf_${DateTime.now().microsecondsSinceEpoch}',
+    final fitId = id ?? 'uf_${DateTime.now().microsecondsSinceEpoch}';
+    return fits[fitId] = UserFit(
+      id: fitId,
       name: name ?? 'Studio fit',
       baseFitId: baseFitId,
       pieces: {...worn},
@@ -204,7 +230,39 @@ class MockStudioRepository implements StudioRepository {
   }
 
   @override
-  Future<void> deleteFit(String id) async {}
+  Future<void> deleteFit(String id) async => fits.remove(id);
+
+  /// Fits saved here, by id.
+  final fits = <String, UserFit>{};
+
+  @override
+  Future<UserFit> publish(
+    String id, {
+    required String occasion,
+    String? caption,
+  }) async {
+    final fit = fits[id];
+    if (fit == null) throw const ApiException(404, 'Fit not found');
+    return fits[id] = UserFit(
+      id: fit.id,
+      name: fit.name,
+      pieces: fit.pieces,
+      boxes: fit.boxes,
+      stack: fit.stack,
+      dripRate: fit.dripRate,
+      price: fit.price,
+      published: true,
+      publishedFitId: 'pub_$id',
+      category: occasion,
+      caption: caption,
+    );
+  }
+
+  @override
+  Future<void> unpublish(String id) async {
+    final fit = fits[id];
+    if (fit != null) fits[id] = fit.offProfile();
+  }
 
   @override
   Future<GenJob> startGen({

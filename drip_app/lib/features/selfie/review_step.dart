@@ -120,9 +120,7 @@ class ReviewStep extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: i == state.selected
-                          ? accent
-                          : AppColors.elevated,
+                      color: i == state.selected ? accent : AppColors.elevated,
                       width: i == state.selected ? 2 : 1,
                     ),
                     image: DecorationImage(

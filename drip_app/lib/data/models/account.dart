@@ -1,4 +1,7 @@
+import 'dart:ui' show Color;
+
 import 'tryon.dart';
+import 'user.dart';
 
 /// The caller's backend profile (`GET /me`): onboarding picks, Gen credits,
 /// and the public profile the user sets (username, display name, profile
@@ -32,6 +35,10 @@ class Account {
     this.followers = 0,
     this.following = 0,
     this.fitsCount = 0,
+    this.likesTotal = 0,
+    this.wishlistCount,
+    this.aesthetics = const [],
+    this.palette = const [],
   });
 
   final String id;
@@ -73,6 +80,12 @@ class Account {
   final int followers;
   final int following;
   final int fitsCount;
+  final int likesTotal;
+  final int? wishlistCount;
+
+  /// The user's style and colours as their fits show it (server-computed).
+  final List<StyleShare> aesthetics;
+  final List<Color> palette;
 
   bool get hasConsented => genConsentAt != null;
 
@@ -113,6 +126,10 @@ class Account {
     followers: followers,
     following: following,
     fitsCount: fitsCount,
+    likesTotal: likesTotal,
+    wishlistCount: wishlistCount,
+    aesthetics: aesthetics,
+    palette: palette,
   );
 
   factory Account.fromJson(Map<String, dynamic> json) {
@@ -149,6 +166,10 @@ class Account {
       followers: (json['followers'] as num?)?.toInt() ?? 0,
       following: (json['following'] as num?)?.toInt() ?? 0,
       fitsCount: (json['fitsCount'] as num?)?.toInt() ?? 0,
+      likesTotal: (json['likesTotal'] as num?)?.toInt() ?? 0,
+      wishlistCount: (json['wishlistCount'] as num?)?.toInt(),
+      aesthetics: StyleShare.listFrom(json['aesthetics']),
+      palette: DripUser.coloursFrom(json['palette']),
     );
   }
 }

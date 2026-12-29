@@ -10,15 +10,15 @@ import '../home/feed_controller.dart';
 import '../home/piece_shelf.dart';
 import '../onboarding/local_selfie.dart';
 import '../outfits/outfit_controller.dart';
-import '../photoshoot/photoshoot_controller.dart';
-import '../profile/profile_controller.dart';
 import '../search/search_controller.dart';
 import '../settings/settings_controller.dart';
 import '../social/social_controller.dart';
+import '../studio/reference_picture.dart';
 import '../studio/studio_controller.dart';
 import '../stylist/stylist_controller.dart';
 import '../tryon/tryon_queue.dart';
 import '../tryon/tryon_tray.dart';
+import '../wardrobe/calendar_controller.dart';
 import '../wardrobe/import/import_controller.dart';
 import '../wardrobe/wardrobe_controller.dart';
 import 'session_controller.dart';
@@ -30,6 +30,8 @@ void resetAppState(WidgetRef ref) {
   ref.read(wardrobeImportProvider.notifier).forget();
   // Pictures kept on the phone, too: the next person starts clean.
   PictureStore.clear().ignore();
+  // The picture pinned in the Studio was this account's.
+  ref.read(referenceProvider.notifier).unpin();
   // Data sources first so dependants rebuild from fresh repositories.
   ref
     ..invalidate(apiClientProvider)
@@ -59,7 +61,7 @@ void resetAppState(WidgetRef ref) {
     ..invalidate(outfitCatalogProvider)
     ..invalidate(wardrobeProvider)
     ..invalidate(rotationProvider)
-    ..invalidate(followingSetProvider)
+    ..invalidate(followProvider)
     ..invalidate(myProfileProvider)
     ..invalidate(activityProvider)
     ..invalidate(settingsProvider)
@@ -69,9 +71,10 @@ void resetAppState(WidgetRef ref) {
     ..invalidate(bagProvider)
     ..invalidate(studioProvider)
     ..invalidate(stylistProvider)
-    ..invalidate(photoshootProvider)
-    ..invalidate(myPhotosProvider)
     ..invalidate(createOotdProvider)
-    ..invalidate(accessRequestsProvider)
+    ..invalidate(tryOnQueueProvider)
+    ..invalidate(userModelProvider)
+    ..invalidate(wishlistProvider)
+    ..invalidate(wearMonthProvider)
     ..invalidate(connectedAccountsProvider);
 }

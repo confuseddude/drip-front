@@ -29,36 +29,36 @@ class ImportBanner extends ConsumerWidget {
     ) = switch (run.phase) {
       ImportPhase.idle || ImportPhase.unavailable => ('', null, null, false),
       ImportPhase.checking => (
-        'CHECKING YOUR PHOTOS',
+        'Checking your photos',
         '${run.checked} of ${run.photos.length}',
         run.photos.isEmpty ? 0.0 : run.checked / run.photos.length,
         false,
       ),
       ImportPhase.ready => (
-        '${run.kept.length} PHOTOS READY TO SEND',
+        '${run.kept.length} photos ready to send',
         'Tap to build your wardrobe',
         null,
         false,
       ),
       ImportPhase.uploading => (
-        'SENDING YOUR PHOTOS',
+        'Sending your photos',
         '${run.uploaded} of ${run.kept.length}',
         run.kept.isEmpty ? 0.0 : run.uploaded / run.kept.length,
         false,
       ),
       ImportPhase.processing => (
         s?.grouping ?? false
-            ? 'SORTING OUT REPEATS'
-            : 'CUTTING OUT YOUR CLOTHES',
+            ? 'Sorting out repeats'
+            : 'Cutting out your clothes',
         s == null
             ? 'Getting started'
-            : '${s.photosDone} of ${s.photosTotal} photos · we\'ll '
-                  'notify you',
+            : '${s.photosDone} of ${s.photosTotal} photos. We\'ll '
+                  'tell you when it\'s done',
         s?.progress ?? 0.0,
         false,
       ),
       ImportPhase.done => (
-        '✦ ${s?.piecesAdded ?? 0} NEW PIECES FROM YOUR PHOTOS',
+        '${s?.piecesAdded ?? 0} new pieces from your photos',
         (s?.duplicatesMerged ?? 0) > 0
             ? '${s!.duplicatesMerged} repeats folded together'
             : null,
@@ -66,7 +66,7 @@ class ImportBanner extends ConsumerWidget {
         false,
       ),
       ImportPhase.failed => (
-        'WARDROBE IMPORT STOPPED',
+        "Your photos didn't go through",
         run.error ?? 'Tap to try again',
         null,
         true,
@@ -81,7 +81,7 @@ class ImportBanner extends ConsumerWidget {
       child: !show
           ? const SizedBox(width: double.infinity)
           : Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
               child: Tap(
                 onTap: () => context.push('/wardrobe/import'),
                 semanticLabel: title,
@@ -90,11 +90,6 @@ class ImportBanner extends ConsumerWidget {
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: alert
-                          ? AppColors.red
-                          : accent.withValues(alpha: 0.6),
-                    ),
                   ),
                   child: Row(
                     children: [
@@ -106,8 +101,9 @@ class ImportBanner extends ConsumerWidget {
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppText.mono(
-                                10,
+                              style: AppText.manrope(
+                                15,
+                                weight: FontWeight.w800,
                                 color: alert ? AppColors.red : AppColors.cream,
                               ),
                             ),
@@ -118,7 +114,7 @@ class ImportBanner extends ConsumerWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppText.manrope(
-                                  12,
+                                  13.5,
                                   color: AppColors.muted,
                                 ),
                               ),
@@ -146,8 +142,8 @@ class ImportBanner extends ConsumerWidget {
                               .read(wardrobeImportProvider.notifier)
                               .dismiss(),
                           child: const SizedBox(
-                            width: 40,
-                            height: 40,
+                            width: 48,
+                            height: 48,
                             child: Icon(
                               Icons.close_rounded,
                               size: 18,

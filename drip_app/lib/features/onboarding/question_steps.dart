@@ -658,7 +658,7 @@ class _SizesStepState extends ConsumerState<SizesStep> {
             alignment: Alignment.centerLeft,
             child: Transform.translate(
               offset: const Offset(-12, 0),
-              child: TextAction(
+              child: QuietAction(
                 'Know your shoulder width? Add it',
                 color: AppColors.cream,
                 onTap: () => setState(() => _shoulder = true),

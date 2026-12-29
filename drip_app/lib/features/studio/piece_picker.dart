@@ -5,15 +5,20 @@ import 'package:go_router/go_router.dart';
 import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
-import '../../core/widgets/app_button.dart';
 import '../../core/widgets/peek_carousel.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/slide_up_sheet.dart';
 import '../../core/widgets/tap.dart';
+import '../../data/models/outfit.dart';
 import '../../data/models/stylist.dart';
+import '../outfits/outfit_controller.dart';
 import '../outfits/shop_sheet.dart';
+import '../profile/page_kit.dart';
+import '../profile/wishlist.dart';
+import 'colour_panel.dart';
+import 'colour_theory.dart';
+import 'piece_colours.dart';
 import 'studio_controller.dart';
 import 'studio_layouts.dart';
 
@@ -21,24 +26,33 @@ import 'studio_layouts.dart';
 enum PieceSource { saved, wardrobe, catalogue }
 
 /// What the picker is open for: adding a piece of [category], or swapping the
-/// piece under [swapKey] for another of its kind.
+/// piece under [swapKey] for another of its kind. [source] opens it on that
+/// tab; [wholeFits] on the user's saved fits instead of single pieces.
 class PickerRequest {
-  const PickerRequest(this.category, {this.swapKey});
+  const PickerRequest(
+    this.category, {
+    this.swapKey,
+    this.source,
+    this.wholeFits = false,
+  });
   final String category;
   final String? swapKey;
+  final PieceSource? source;
+  final bool wholeFits;
 }
 
-/// The Studio's piece picker, the Pinterest way: a sheet up from the bottom
-/// with one big piece in the middle and its neighbours peeking either side.
-/// Swipe through them; the details and VISIT / PUT ON CANVAS follow the one in
-/// focus. Pieces come from what the user saved, their wardrobe, or all of
-/// Drip. It sits in a [SlideUpSheet].
+/// The Studio's piece picker: a sheet up from the bottom with one big piece
+/// in the middle and its neighbours peeking either side. Swipe through them;
+/// the details and the button follow the one in focus. Pieces come from what
+/// the user saved, their wardrobe, or all of Drip; saved fits can also go on
+/// whole. It sits in a [SlideUpSheet].
 class PiecePicker extends ConsumerStatefulWidget {
   const PiecePicker({
     super.key,
     required this.request,
     required this.onClose,
     required this.onWear,
+    this.onWearFit,
   });
 
   final PickerRequest request;
@@ -46,6 +60,9 @@ class PiecePicker extends ConsumerStatefulWidget {
 
   /// Put on (or, if it's worn, take off) [piece] as a [category] piece.
   final void Function(String category, StudioPiece piece) onWear;
+
+  /// Put a whole saved fit on the canvas.
+  final void Function(Outfit fit)? onWearFit;
 
   static const categories = [
     ('TOPS', 'Tops'),
@@ -66,9 +83,8 @@ class PiecePicker extends ConsumerStatefulWidget {
 
 class _PiecePickerState extends ConsumerState<PiecePicker> {
   late String _category = baseCategory(widget.request.category);
-
-  /// The source picked by hand this session, kept for the next opening.
-  static PieceSource? _chosen;
+  late bool _whole = widget.request.wholeFits;
+  late PieceSource? _chosen = widget.request.source;
   StudioPiece? _focus;
 
   bool get _swapping => widget.request.swapKey != null;
@@ -94,18 +110,17 @@ class _PiecePickerState extends ConsumerState<PiecePicker> {
   }
 
   void _setCategory(String c) {
-    if (c == _category) return;
-    Haptics.tick();
     setState(() {
+      _whole = false;
       _category = c;
       _focus = null;
     });
   }
 
   void _setSource(PieceSource s) {
-    Haptics.tick();
     setState(() {
       _chosen = s;
+      if (s != PieceSource.saved) _whole = false;
       _focus = null;
     });
   }
@@ -114,6 +129,7 @@ class _PiecePickerState extends ConsumerState<PiecePicker> {
   Widget build(BuildContext context) {
     final studio = ref.watch(studioProvider);
     final source = _source();
+    final whole = _whole && source == PieceSource.saved;
     final pieces = _pieces(source);
     final worn = {
       for (final e in studio.worn.entries)
@@ -133,155 +149,130 @@ class _PiecePickerState extends ConsumerState<PiecePicker> {
     return Column(
       children: [
         _Header(
-          title: _swapping
-              ? 'SWAP ${label.toUpperCase()}'
-              : 'ADD ${label.toUpperCase()}',
-          counter: focus == null || list.length < 2
-              ? null
-              : '${list.indexOf(focus) + 1} / ${list.length}',
+          title: whole
+              ? 'Wear a saved fit'
+              : _swapping
+              ? 'Swap ${label.toLowerCase()}'
+              : 'Add ${label.toLowerCase()}',
           onClose: widget.onClose,
         ),
+        TextTabs(
+          labels: const ['Saved', 'Wardrobe', 'Catalogue'],
+          index: source.index,
+          onChanged: (i) => _setSource(PieceSource.values[i]),
+        ),
         if (!_swapping)
-          SizedBox(
-            height: 34,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: PiecePicker.categories.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, i) {
-                final (id, name) = PiecePicker.categories[i];
-                return _Chip(
-                  label: name,
-                  selected: id == _category,
-                  filled: studio.worn.keys.any((k) => baseCategory(k) == id),
-                  onTap: () => _setCategory(id),
-                );
-              },
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: _SourceTabs(source: source, onChanged: _setSource),
-        ),
-        Expanded(
-          child: pieces.when(
-            loading: () => const _CarouselSkeleton(),
-            error: (_, _) => _Message(
-              title: "COULDN'T LOAD ${label.toUpperCase()}",
-              action: 'TRY AGAIN',
-              onAction: () => source == PieceSource.saved
-                  ? ref.invalidate(savedStudioPiecesProvider(_category))
-                  : ref.invalidate(
-                      studioPiecesProvider((
-                        _category,
-                        source == PieceSource.wardrobe,
-                      )),
-                    ),
-            ),
-            data: (list) => list.isEmpty
-                ? _empty(source, label)
-                : PeekCarousel(
-                    key: ValueKey('$_category-${source.name}'),
-                    count: list.length,
-                    initial: list.indexOf(focus!),
-                    onFocus: (i) => setState(() => _focus = list[i]),
-                    onTapFocused: (i) => widget.onWear(_category, list[i]),
-                    semanticLabel: (i) => worn.contains(list[i].id)
-                        ? '${list[i].name}, on the canvas'
-                        : list[i].name,
-                    itemBuilder: (context, i) => PieceCard(
-                      image: list[i].image,
-                      semanticLabel: list[i].name,
-                      highlighted: worn.contains(list[i].id),
-                      badge: worn.contains(list[i].id) ? 'ON CANVAS' : null,
-                    ),
-                  ),
-          ),
-        ),
-        SizedBox(
-          height: 128,
-          child: focus == null
-              ? null
-              : AnimatedSwitcher(
-                  duration: Motion.dur(context, Motion.quick),
-                  child: _Details(
-                    key: ValueKey(focus.id),
-                    piece: focus,
-                    source: source,
-                    worn: worn.contains(focus.id),
-                    swapping: _swapping,
-                    onWear: () => widget.onWear(_category, focus),
-                  ),
+          PillRow(
+            children: [
+              if (source == PieceSource.saved && widget.onWearFit != null)
+                ChoicePill(
+                  'Whole fits',
+                  selected: whole,
+                  onTap: () => setState(() => _whole = true),
                 ),
-        ),
+              for (final (id, name) in PiecePicker.categories)
+                ChoicePill(
+                  name,
+                  selected: !whole && id == _category,
+                  onTap: () => _setCategory(id),
+                ),
+            ],
+          ),
+        if (whole)
+          Expanded(child: _WholeFits(onWear: widget.onWearFit!))
+        else ...[
+          Expanded(
+            child: pieces.when(
+              loading: () => const _CarouselSkeleton(),
+              error: (_, _) => _Message(
+                "Couldn't load ${label.toLowerCase()}",
+                action: 'Try again',
+                onAction: () => source == PieceSource.saved
+                    ? ref.invalidate(savedStudioPiecesProvider(_category))
+                    : ref.invalidate(
+                        studioPiecesProvider((
+                          _category,
+                          source == PieceSource.wardrobe,
+                        )),
+                      ),
+              ),
+              data: (list) => list.isEmpty
+                  ? _empty(source, label.toLowerCase())
+                  : PeekCarousel(
+                      key: ValueKey('$_category-${source.name}'),
+                      count: list.length,
+                      initial: list.indexOf(focus!),
+                      onFocus: (i) => setState(() => _focus = list[i]),
+                      onTapFocused: (i) => widget.onWear(_category, list[i]),
+                      semanticLabel: (i) => worn.contains(list[i].id)
+                          ? '${list[i].name}, on the canvas'
+                          : list[i].name,
+                      itemBuilder: (context, i) => PieceCard(
+                        image: list[i].image,
+                        semanticLabel: list[i].name,
+                        highlighted: worn.contains(list[i].id),
+                      ),
+                    ),
+            ),
+          ),
+          if (focus != null)
+            AnimatedSwitcher(
+              duration: Motion.dur(context, Motion.quick),
+              child: _Details(
+                key: ValueKey(focus.id),
+                piece: focus,
+                source: source,
+                category: _category,
+                swapKey: widget.request.swapKey,
+                worn: worn.contains(focus.id),
+                onWear: () => widget.onWear(_category, focus),
+              ),
+            ),
+        ],
       ],
     );
   }
 
-  Widget _empty(PieceSource source, String label) {
-    final what = label.toUpperCase();
-    return switch (source) {
-      PieceSource.saved => _Message(
-        title: 'NO SAVED $what YET',
-        body: 'Pieces from fits you save or like in the Scroll show up here.',
-        action: 'BROWSE ALL DRIP',
-        onAction: () => _setSource(PieceSource.catalogue),
-      ),
-      PieceSource.wardrobe => _Message(
-        title: 'NO $what IN YOUR WARDROBE YET',
-        action: 'ADD ONE',
-        onAction: () => context.push('/wardrobe/capture'),
-      ),
-      PieceSource.catalogue => _Message(title: 'NO $what IN THE CATALOGUE YET'),
-    };
-  }
+  Widget _empty(PieceSource source, String what) => switch (source) {
+    PieceSource.saved => _Message(
+      'No saved $what yet',
+      body: 'Save a fit in the Scroll and its pieces show up here.',
+      action: 'Look in the catalogue',
+      onAction: () => _setSource(PieceSource.catalogue),
+    ),
+    PieceSource.wardrobe => _Message(
+      'No $what in your wardrobe yet',
+      body: 'Snap one you own and it lands here, cut out and ready.',
+      action: 'Snap a piece',
+      onAction: () => context.push('/wardrobe/capture'),
+    ),
+    PieceSource.catalogue => _Message('No $what in the catalogue yet'),
+  };
 }
 
-/// Grab handle, close, title and "3 / 24".
 class _Header extends StatelessWidget {
-  const _Header({
-    required this.title,
-    required this.counter,
-    required this.onClose,
-  });
+  const _Header({required this.title, required this.onClose});
   final String title;
-  final String? counter;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 8, 18, 6),
+      padding: const EdgeInsets.fromLTRB(kGutter, 8, 6, 0),
       child: Column(
         children: [
           const SheetHandle(),
           Row(
             children: [
-              Tap(
-                onTap: onClose,
-                semanticLabel: 'Close',
-                child: const SizedBox(
-                  width: 44,
-                  height: 40,
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 20,
-                    color: AppColors.cream,
-                  ),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.manrope(19, weight: FontWeight.w800),
                 ),
               ),
-              Text(
-                title,
-                style: AppText.mono(
-                  11,
-                  weight: FontWeight.w500,
-                  letterSpacing: 1.4,
-                ),
-              ),
-              const Spacer(),
-              if (counter != null)
-                Text(counter!, style: AppText.mono(10, color: AppColors.muted)),
+              IconAction(Icons.close_rounded, label: 'Close', onTap: onClose),
             ],
           ),
         ],
@@ -290,21 +281,23 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// The piece in focus: store and price, name, what it is and where it's
-/// from; VISIT its store page (when known) and PUT ON CANVAS.
+/// The piece in focus: its name, store and price, whether its colour helps
+/// the fit, and what can be done with it.
 class _Details extends ConsumerWidget {
   const _Details({
     super.key,
     required this.piece,
     required this.source,
+    required this.category,
+    required this.swapKey,
     required this.worn,
-    required this.swapping,
     required this.onWear,
   });
   final StudioPiece piece;
   final PieceSource source;
+  final String category;
+  final String? swapKey;
   final bool worn;
-  final bool swapping;
   final VoidCallback onWear;
 
   @override
@@ -312,67 +305,122 @@ class _Details extends ConsumerWidget {
     final links = ref.watch(pieceLinksProvider);
     final link =
         piece.buyUrl ?? links[piece.image] ?? links[piece.name.toLowerCase()];
-    final store = piece.brand?.toUpperCase();
-    final kind = piece.subcategory?.toUpperCase();
-    final from = switch (source) {
-      PieceSource.saved => 'FROM YOUR SAVED FITS',
-      PieceSource.wardrobe => 'YOUR WARDROBE',
-      PieceSource.catalogue => 'DRIP CATALOGUE',
-    };
+    final store = piece.brand ?? '';
+    final color = colourOf(piece, ref.watch(pieceColoursProvider));
+    final rest = [
+      for (final (key, c) in ref.watch(canvasColoursProvider))
+        if (key != swapKey && !(worn && baseCategory(key) == category)) c,
+    ];
+    final mine = ref.watch(myColoursProvider).colours;
+    String? hint;
+    if (color != null && rest.isNotEmpty) {
+      final read = readColours([...rest, color]);
+      hint = read.works
+          ? suits(color, mine)
+                ? '${read.line}, and it suits you'
+                : read.line
+          : read.line;
+    } else if (color != null && suits(color, mine)) {
+      hint = 'One of your colours';
+    }
+    final fromDrip = source != PieceSource.wardrobe && !piece.fromWardrobe;
+    final wanted = fromDrip && ref.watch(wantedProvider(piece.id));
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
+      padding: const EdgeInsets.fromLTRB(kGutter, 4, 8, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            [?store, if (piece.price > 0) formatPrice(piece.price)].join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.mono(10, color: AppColors.cyan),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            piece.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.manrope(15, weight: FontWeight.w700),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            [?kind, from].join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.mono(9, color: AppColors.muted, letterSpacing: 1),
-          ),
-          const Spacer(),
           Row(
             children: [
-              if (link != null) ...[
-                Expanded(
-                  child: AppButton(
-                    label: 'VISIT',
-                    style: AppButtonStyle.outline,
-                    height: 42,
-                    onPressed: () =>
-                        openStoreLink(context, link, store: piece.brand ?? ''),
-                  ),
-                ),
-                const SizedBox(width: 10),
-              ],
               Expanded(
-                flex: 2,
-                child: AppButton(
-                  label: worn
-                      ? 'TAKE OFF'
-                      : swapping
-                      ? 'SWAP IN'
-                      : 'PUT ON CANVAS',
-                  style: worn ? AppButtonStyle.subtle : AppButtonStyle.primary,
-                  height: 42,
-                  onPressed: onWear,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      piece.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.manrope(16, weight: FontWeight.w800),
+                    ),
+                    if (store.isNotEmpty || piece.price > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text.rich(
+                          TextSpan(
+                            style: AppText.manrope(13, color: AppColors.muted),
+                            children: [
+                              if (store.isNotEmpty) TextSpan(text: store),
+                              if (store.isNotEmpty && piece.price > 0)
+                                const TextSpan(text: '  '),
+                              if (piece.price > 0)
+                                TextSpan(
+                                  text: formatPrice(piece.price),
+                                  style: AppText.mono(
+                                    13,
+                                    color: AppColors.cream,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
                 ),
               ),
+              if (fromDrip)
+                IconAction(
+                  wanted
+                      ? Icons.card_giftcard_rounded
+                      : Icons.card_giftcard_outlined,
+                  label: wanted
+                      ? 'On your wishlist. Tap to take it off'
+                      : 'Add to your wishlist',
+                  color: wanted ? AppColors.cyan : null,
+                  onTap: () => toggleWant(context, ref, piece.id),
+                ),
+              if (link != null)
+                IconAction(
+                  Icons.north_east_rounded,
+                  label: 'See it in the store',
+                  onTap: () => openStoreLink(context, link, store: store),
+                ),
             ],
+          ),
+          if (hint != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 6, 12, 0),
+              child: Row(
+                children: [
+                  Swatch(color!, size: 14),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.manrope(13, weight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: PillButton(
+              worn
+                  ? 'Take it off'
+                  : swapKey != null
+                  ? 'Swap it in'
+                  : 'Put it on',
+              kind: worn ? PillKind.quiet : PillKind.accent,
+              expand: true,
+              onTap: onWear,
+            ),
           ),
         ],
       ),
@@ -380,120 +428,57 @@ class _Details extends ConsumerWidget {
   }
 }
 
-class _SourceTabs extends StatelessWidget {
-  const _SourceTabs({required this.source, required this.onChanged});
-  final PieceSource source;
-  final ValueChanged<PieceSource> onChanged;
+/// The user's saved and liked fits; tapping one puts all of it on.
+class _WholeFits extends ConsumerWidget {
+  const _WholeFits({required this.onWear});
+  final void Function(Outfit fit) onWear;
 
   @override
-  Widget build(BuildContext context) {
-    Widget tab(String label, PieceSource value) {
-      final on = source == value;
-      return Expanded(
-        child: Tap(
-          onTap: () => onChanged(value),
-          semanticLabel: label,
-          child: AnimatedContainer(
-            duration: Motion.quick,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: on ? AppColors.elevated : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final library = ref.watch(libraryProvider);
+    return library.when(
+      loading: () => const _CarouselSkeleton(),
+      error: (_, _) => _Message(
+        "Couldn't load your saved fits",
+        action: 'Try again',
+        onAction: () => ref.invalidate(libraryProvider),
+      ),
+      data: (lib) {
+        final seen = <String>{};
+        final fits = [
+          for (final f in [...lib.saved, ...lib.liked])
+            if (seen.add(f.id) && wornOfOutfit(f).isNotEmpty) f,
+        ];
+        if (fits.isEmpty) {
+          return const _Message(
+            'No saved fits to start from',
+            body: "Save one in the Scroll, then come back and make it yours.",
+          );
+        }
+        return LayoutBuilder(
+          builder: (context, box) => GridView.builder(
+            padding: const EdgeInsets.fromLTRB(kGutter, 8, kGutter, 24),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columnsFor(box.maxWidth, tile: 130),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.72,
             ),
-            child: Text(
-              label,
-              style: AppText.mono(
-                9,
-                letterSpacing: 1,
-                color: on ? AppColors.cream : AppColors.muted,
-              ),
+            itemCount: fits.length,
+            itemBuilder: (context, i) => Tap(
+              onTap: () => onWear(fits[i]),
+              semanticLabel: 'Put on ${fits[i].title}',
+              child: FitPicture.of(fits[i]),
             ),
           ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: AppColors.base,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.elevated),
-      ),
-      child: Row(
-        children: [
-          tab('SAVED', PieceSource.saved),
-          tab('MY WARDROBE', PieceSource.wardrobe),
-          tab('ALL DRIP', PieceSource.catalogue),
-        ],
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({
-    required this.label,
-    required this.selected,
-    required this.filled,
-    required this.onTap,
-  });
-  final String label;
-  final bool selected;
-  final bool filled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.palette.accent;
-    return Tap(
-      onTap: onTap,
-      scale: 0.95,
-      semanticLabel: '$label${filled ? ', on the canvas' : ''}',
-      child: AnimatedContainer(
-        duration: Motion.quick,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? AppColors.cream : AppColors.base,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(
-            color: selected ? AppColors.cream : AppColors.elevated,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label.toUpperCase(),
-              style: AppText.mono(
-                10,
-                weight: FontWeight.w500,
-                letterSpacing: 1,
-                color: selected ? AppColors.base : AppColors.cream,
-              ),
-            ),
-            if (filled) ...[
-              const SizedBox(width: 6),
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
 class _Message extends StatelessWidget {
-  const _Message({required this.title, this.body, this.action, this.onAction});
+  const _Message(this.title, {this.body, this.action, this.onAction});
   final String title;
   final String? body;
   final String? action;
@@ -502,33 +487,31 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               title,
               textAlign: TextAlign.center,
-              style: AppText.mono(10, letterSpacing: 1.2),
+              style: AppText.manrope(17, weight: FontWeight.w800),
             ),
             if (body != null) ...[
               const SizedBox(height: 8),
               Text(
                 body!,
                 textAlign: TextAlign.center,
-                style: AppText.manrope(12, color: AppColors.muted),
+                style: AppText.manrope(
+                  14,
+                  color: AppColors.muted,
+                  lineHeight: 20,
+                ),
               ),
             ],
             if (action != null) ...[
-              const SizedBox(height: 14),
-              AppButton(
-                label: action!,
-                style: AppButtonStyle.outline,
-                height: 38,
-                expand: false,
-                onPressed: onAction,
-              ),
+              const SizedBox(height: 16),
+              PillButton(action!, onTap: onAction),
             ],
           ],
         ),

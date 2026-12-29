@@ -339,7 +339,7 @@ void main() {
       await t.tap(find.text('Continue with Google'));
       await settle(t, 300);
       expect(
-        find.text('COULDN’T OPEN GOOGLE SIGN-IN. TRY AGAIN.'),
+        find.text('Couldn’t open Google sign-in. Try again.'),
         findsOneWidget,
       );
       expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -597,6 +597,9 @@ void main() {
 
 class _NoFeed extends MockFeedRepository {
   @override
-  Future<FeedPage> page({String? cursor, String? occasion}) async =>
-      throw Exception('offline');
+  Future<FeedPage> page({
+    String? cursor,
+    String? occasion,
+    String? brand,
+  }) async => throw Exception('offline');
 }
