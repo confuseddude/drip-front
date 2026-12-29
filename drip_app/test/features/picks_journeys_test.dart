@@ -277,8 +277,10 @@ void main() {
       );
       _c.read(routerProvider).go('/me');
       await _settle(t, 1200);
-      await t.ensureVisible(_tap('Edit your style'));
-      await t.tap(_tap('Edit your style'));
+      // The line that says how they dress is the way in.
+      final style = _tap('Say what you wear');
+      await t.ensureVisible(style);
+      await t.tap(style);
       await _settle(t, 900);
       expect(find.text('YOUR STYLE'), findsOneWidget);
     });

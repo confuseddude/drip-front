@@ -385,7 +385,12 @@ void main() {
       await settle(t, 900);
       expect(container.read(savedSkinProvider), DripSkin.retroCyber);
       final target = tapLabelled('Aurora Cyan');
-      await t.ensureVisible(target);
+      // The bar lives in Settings, under Appearance.
+      await t.scrollUntilVisible(
+        target,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await t.tap(target);
       await settle(t, 800);
       expect(container.read(savedSkinProvider), DripSkin.auroraCyan);
