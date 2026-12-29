@@ -86,7 +86,12 @@ class Skeleton extends StatelessWidget {
           end: Alignment(-0.6 + t * 3.2, 0.3),
           colors: [
             AppColors.elevated.withValues(alpha: 0.55),
-            AppColors.cream.withValues(alpha: 0.10),
+            // The same strength as its sides, only lighter: fading between a
+            // strong dark and a faint cream made two bands with a dip.
+            Color.alphaBlend(
+              AppColors.cream.withValues(alpha: 0.07),
+              AppColors.elevated,
+            ).withValues(alpha: 0.55),
             AppColors.elevated.withValues(alpha: 0.55),
           ],
         ),
