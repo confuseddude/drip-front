@@ -11,7 +11,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'core/config/env.dart';
 import 'core/errors/error_reporter.dart';
+import 'data/api/kept_answers.dart';
 import 'data/providers.dart';
+import 'data/repositories/local_store.dart';
+import 'features/home/warm_up.dart';
 
 /// Everything runs in a zone that hands uncaught errors to the app's own
 /// error reports (see [ErrorReporter]).
@@ -48,17 +51,24 @@ Future<void> _start() async {
   // Supabase is only for sign-in (session storage + token refresh); the app
   // talks to the Drip API for everything else.
   // Read alongside the saved preferences: neither waits for the other.
-  final (_, prefs) = await (
+  final (_, prefs, kept) = await (
     Supabase.initialize(
       url: Env.supabaseUrl,
       publishableKey: Env.supabasePublishableKey,
     ),
-    SharedPreferences.getInstance(),
+    SharedPreferences.getInstance().then((prefs) {
+      decodeFirstPick(LocalStore(prefs));
+      return prefs;
+    }),
+    KeptAnswers.open(),
   ).wait;
 
   runApp(
     ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        keptAnswersProvider.overrideWithValue(kept),
+      ],
       // Surface failures in the UI (error states) instead of silently retrying.
       retry: (retryCount, error) => null,
       child: const DripApp(),

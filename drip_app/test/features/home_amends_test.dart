@@ -84,7 +84,7 @@ void main() {
       t,
       feed: MockFeedRepository(outfits: [apiFit('one'), creatorFit]),
     );
-    await scrollHomeTo(t, find.text('Make your own'));
+    await scrollHomeTo(t, find.text('Make your own'), at: 0.6);
     // Not followed by them, so it doesn't claim to be from their people.
     expect(find.text('New on Drip'), findsOneWidget);
     expect(find.text('Maker made this'), findsOneWidget);
@@ -155,6 +155,41 @@ void main() {
     await t.tap(tapNamed('off your wishlist').first);
     await settle(t, 400);
     expect(wishlist.items, isEmpty);
+    await end(t);
+  });
+
+  testWidgets('between two kinds of clothes it always ends on a whole one', (
+    t,
+  ) async {
+    await bootApp(t, feed: MockFeedRepository(outfits: [apiFit('one')]));
+    Finder stage(PieceKind kind) =>
+        find.byWidgetPredicate((w) => w is KindStage && w.kind == kind);
+    final list = find.byType(CustomScrollView).first;
+    double off(PieceKind kind) =>
+        t.getTopLeft(stage(kind)).dy - t.getTopLeft(list).dy;
+    Future<void> drag(double by) async {
+      await t.drag(list, Offset(0, by));
+      await settle(t, 1500);
+    }
+
+    bool on(PieceKind kind) =>
+        stage(kind).evaluate().isNotEmpty && off(kind).abs() < 1;
+    for (var i = 0; i < 12 && !on(PieceKind.tops); i++) {
+      await drag(-260);
+    }
+    expect(off(PieceKind.tops), closeTo(0, 1));
+    // (The sample clothes have no bottoms, so shoes are next.) A push on from
+    // here takes it to the next one.
+    await drag(-260);
+    expect(off(PieceKind.shoes), closeTo(0, 1));
+    // A nudge isn't a push: back to the same one.
+    await drag(-60);
+    expect(off(PieceKind.shoes), closeTo(0, 1));
+    await drag(60);
+    expect(off(PieceKind.shoes), closeTo(0, 1));
+    // And the other way.
+    await drag(260);
+    expect(off(PieceKind.tops), closeTo(0, 1));
     await end(t);
   });
 

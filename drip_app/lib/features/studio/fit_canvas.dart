@@ -103,7 +103,12 @@ class _FitCanvasState extends State<FitCanvas> {
     if (url.isEmpty || _measured.containsKey(url) || !_measuring.add(url)) {
       return;
     }
-    final stream = dripImageProvider(url).resolve(ImageConfiguration.empty);
+    // A small copy: its edges are the same fractions of it, and a full-size
+    // cut-out takes many times longer to read.
+    final stream = ResizeImage(
+      dripImageProvider(url),
+      width: 384,
+    ).resolve(ImageConfiguration.empty);
     late final ImageStreamListener listener;
     listener = ImageStreamListener(
       (info, _) async {
@@ -653,6 +658,7 @@ class _Piece extends StatelessWidget {
         Widget image = DripImage(
           piece.image,
           fit: content == null ? BoxFit.contain : BoxFit.fill,
+          logicalWidth: fw,
           backdrop: false,
           semanticLabel: piece.name,
         );

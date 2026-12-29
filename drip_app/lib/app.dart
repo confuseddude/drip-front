@@ -15,6 +15,7 @@ import 'core/widgets/drip_picture.dart';
 import 'core/widgets/overlays.dart';
 import 'core/widgets/theme_backdrop.dart';
 import 'data/providers.dart';
+import 'features/session/fresh_answers.dart';
 import 'features/session/session_controller.dart';
 import 'features/settings/settings_controller.dart';
 import 'features/wardrobe/import/import_controller.dart';
@@ -95,6 +96,7 @@ class _DripAppState extends ConsumerState<DripApp> {
     final router = ref.watch(routerProvider);
     // Launcher icon follows the saved theme (debounced; no-op off-device).
     ref.watch(appIconSyncProvider);
+    ref.watch(freshAnswersProvider);
     ref.listen(sessionProvider.select((s) => s.signedIn), (was, signedIn) {
       if (signedIn && was != true) {
         ref.read(wardrobeImportProvider.notifier).resume();

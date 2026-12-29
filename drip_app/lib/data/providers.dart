@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../core/config/env.dart';
 import '../core/errors/error_reporter.dart';
 import 'api/api_client.dart';
+import 'api/kept_answers.dart';
 import 'models/account.dart';
 import 'models/meta.dart';
 import 'repositories/account_repository.dart';
@@ -26,6 +27,9 @@ import 'repositories/tryon_repository.dart';
 import 'repositories/wardrobe_import_repository.dart';
 import 'repositories/wardrobe_repository.dart';
 import 'repositories/wishlist_repository.dart';
+
+/// Overridden in `main()` with what was kept on this phone.
+final keptAnswersProvider = Provider<KeptAnswers?>((ref) => null);
 
 /// Overridden in `main()` once [SharedPreferences] has been loaded.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
@@ -52,6 +56,8 @@ final apiClientProvider = Provider<ApiClient>(
     auth: ref.watch(authRepositoryProvider),
     uploadHeaders: {'apikey': Env.supabasePublishableKey},
     onFailure: ErrorReporter.instance.recordApiFailure,
+    kept: ref.watch(keptAnswersProvider),
+    renewAfter: const Duration(milliseconds: 600),
   ),
 );
 

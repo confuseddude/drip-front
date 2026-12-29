@@ -2,7 +2,7 @@ name: drip
 description: "Drip — the outfit-of-the-day social app. Scroll, vibe, save and build fits."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.13.4

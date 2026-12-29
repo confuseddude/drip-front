@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drip/app.dart';
 import 'package:drip/core/widgets/brand.dart';
 import 'package:drip/core/widgets/tap.dart';
@@ -56,6 +58,32 @@ void main() {
     );
     container = ProviderScope.containerOf(t.element(find.byType(MaterialApp)));
   }
+
+  testWidgets('back again, Home is the first thing: no logo to sit through', (
+    t,
+  ) async {
+    final feed = jsonEncode({'items': <Object>[], 'nextCursor': null});
+    await boot(t, prefs: {'feed.last': feed}, signedIn: true);
+    String at() => container
+        .read(routerProvider)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .path;
+    expect(at(), Routes.home);
+    await settle(t, 1500);
+
+    // Someone still in onboarding carries on there instead.
+    await t.pumpWidget(const SizedBox());
+    await boot(
+      t,
+      prefs: {'feed.last': feed, 'onboarding.firstRun': true},
+      signedIn: true,
+    );
+    expect(at(), Routes.splash);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 1500);
+  });
 
   testWidgets('onboarding → sign in → home → like → settings → logout', (
     t,

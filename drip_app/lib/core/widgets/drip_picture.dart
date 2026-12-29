@@ -7,8 +7,7 @@ import 'package:flutter/painting.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Pictures the app has downloaded, kept in the phone's cache folder so a fit
-/// seen yesterday opens at once and costs no data today. The server marks
-/// them `no-cache`, so Flutter would otherwise fetch every one again.
+/// seen yesterday opens at once and costs no data today.
 ///
 /// Private pictures (signed links, which carry a token) are never written.
 abstract final class PictureStore {
@@ -18,6 +17,22 @@ abstract final class PictureStore {
   /// Older than this, a picture still shows at once, and is checked against
   /// the server for the next time.
   static const freshFor = Duration(days: 2);
+
+  /// Drip's own pictures never change at the same address (a new picture gets
+  /// a new one), so they are never checked again.
+  static bool neverChanges(String url) =>
+      url.startsWith('https://storage.googleapis.com/drip-media-');
+
+  /// Brings [url] to the phone, for when it's wanted soon. Quietly does
+  /// nothing if it's here, private, not a web picture, or can't be had.
+  static Future<void> keep(String url) async {
+    if (!url.startsWith('http')) return;
+    try {
+      final file = await fileFor(url);
+      if (file == null || await file.exists()) return;
+      await DripPicture(url)._fetch(file);
+    } catch (_) {}
+  }
 
   static Future<Directory?>? _folder;
 
@@ -121,6 +136,7 @@ class DripPicture extends ImageProvider<DripPicture> {
   static HttpClient get _client => _shared ??= HttpClient()
     ..autoUncompress = false
     ..maxConnectionsPerHost = 8
+    ..idleTimeout = const Duration(seconds: 55)
     ..connectionTimeout = const Duration(seconds: 12);
 
   /// A test's own [HttpOverrides] need a client made while they're in force.
@@ -156,8 +172,7 @@ class DripPicture extends ImageProvider<DripPicture> {
           }
         }
       }
-      final bytes = await _fetch();
-      if (file != null) unawaited(PictureStore.write(file, bytes));
+      final bytes = await _fetch(file);
       return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
     } catch (_) {
       // Don't remember the failure, so it's tried again when next shown.
@@ -170,7 +185,8 @@ class DripPicture extends ImageProvider<DripPicture> {
     try {
       final stat = await file.stat();
       if (stat.type != FileSystemEntityType.file) return null;
-      if (DateTime.now().difference(stat.modified) > PictureStore.freshFor) {
+      if (!PictureStore.neverChanges(url) &&
+          DateTime.now().difference(stat.modified) > PictureStore.freshFor) {
         unawaited(_renew(file, stat.modified));
       }
       return await file.readAsBytes();
@@ -201,7 +217,21 @@ class DripPicture extends ImageProvider<DripPicture> {
     }
   }
 
-  Future<Uint8List> _fetch() async {
+  /// Pictures on their way, so two places wanting one fetch it once.
+  static final _coming = <String, Future<Uint8List>>{};
+
+  /// The picture's bytes, kept in [file] too when there is one.
+  Future<Uint8List> _fetch(File? file) => _coming[_same] ??= () async {
+    try {
+      final bytes = await _download();
+      if (file != null) unawaited(PictureStore.write(file, bytes));
+      return bytes;
+    } finally {
+      _coming.remove(_same)?.ignore();
+    }
+  }();
+
+  Future<Uint8List> _download() async {
     final uri = Uri.parse(url);
     final request = await _client.getUrl(uri);
     final response = await request.close();

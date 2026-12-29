@@ -10,6 +10,7 @@ import '../features/home/home_screen.dart';
 import '../features/home/ootd_viewer_screen.dart';
 import '../features/home/piece_shelf.dart';
 import '../data/models/worn.dart';
+import '../data/providers.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/onboarding/style_editor_screen.dart';
 import '../features/scroll/fashion_scroll_screen.dart';
@@ -186,12 +187,22 @@ GoRoute _page(
   pageBuilder: (context, state) => dripPage(state, build(state), fade: fade),
 );
 
+/// Someone who's been here before, with a feed already on the phone: there is
+/// nothing to wait for, so the logo doesn't play and Home is the first thing.
+bool _opensOnHome(Ref ref) {
+  final store = ref.read(localStoreProvider);
+  return ref.read(sessionProvider).signedIn &&
+      store.lastFeed != null &&
+      !store.firstRunPending &&
+      !store.prefsPending;
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _SessionRefresh(ref);
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
-    initialLocation: Routes.splash,
+    initialLocation: _opensOnHome(ref) ? Routes.home : Routes.splash,
     refreshListenable: refresh,
     redirect: (context, state) {
       final signedIn = ref.read(sessionProvider).signedIn;

@@ -5,8 +5,7 @@ import 'package:drip/core/widgets/drip_picture.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Pictures are kept on the phone: the server says no-cache, so without this
-/// every one is downloaded again on every launch.
+/// Pictures are kept on the phone, so none is downloaded twice.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
@@ -36,8 +35,9 @@ void main() {
         r.response.add(picture);
         await r.response.close();
       });
+      // Made on the real clock: one made on the test's would wait for a pump.
+      PictureStore.folder = Future.value(dir);
     });
-    PictureStore.folder = Future.value(dir);
     DripPicture.forgetClient();
     await t.pumpWidget(const SizedBox());
   }
@@ -70,6 +70,38 @@ void main() {
     expect(asked, 1);
     expect(dir.listSync(), isEmpty);
     await stop(t);
+  });
+
+  testWidgets('brought ahead of time, it opens without asking', (t) async {
+    await start(t);
+    final url = 'http://127.0.0.1:${server.port}/next.webp';
+    await t.runAsync(() async {
+      // Wanted by two places at once, and again later: one download.
+      await [PictureStore.keep(url), PictureStore.keep(url)].wait;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await PictureStore.keep(url);
+    });
+    await show(t, url);
+    expect(asked, 1);
+    await stop(t);
+  });
+
+  testWidgets('a picture that cannot be had is let go quietly', (t) async {
+    await start(t);
+    await t.runAsync(() => PictureStore.keep('http://127.0.0.1:1/gone.webp'));
+    await PictureStore.keep('assets/images/taylor.webp');
+    expect(dir.listSync(), isEmpty);
+    await stop(t);
+  });
+
+  test("Drip's own pictures are never checked again", () {
+    expect(
+      PictureStore.neverChanges(
+        'https://storage.googleapis.com/drip-media-x/fits/a.webp',
+      ),
+      isTrue,
+    );
+    expect(PictureStore.neverChanges('https://cdn.shop.com/a.jpg'), isFalse);
   });
 
   test('a new token is still the same private picture', () {

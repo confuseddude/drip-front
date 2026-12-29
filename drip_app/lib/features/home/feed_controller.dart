@@ -6,6 +6,7 @@ import '../../data/models/ootd.dart';
 import '../../data/models/outfit.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/feed_repository.dart';
+import '../../data/repositories/local_store.dart';
 import 'occasions.dart';
 
 /// The Fashion Scroll: ranked, not-seen [Outfit]s, a page at a time.
@@ -50,6 +51,20 @@ typedef FeedFilter = ({String? occasion, String? brand});
 /// Everything, ranked for the user.
 const FeedFilter anyFit = (occasion: null, brand: null);
 
+/// The feed as it was last time, from the phone.
+FeedPage? keptFeed(LocalStore store) {
+  final raw = store.lastFeed;
+  if (raw == null) return null;
+  try {
+    final page = FeedPage.fromJson(
+      (jsonDecode(raw) as Map).cast<String, dynamic>(),
+    );
+    return page.items.isEmpty ? null : page;
+  } catch (_) {
+    return null; // Written by another version: load it again.
+  }
+}
+
 /// The ranked feed, or only the fits [filter] lets through.
 class FeedController extends AsyncNotifier<FeedState> {
   FeedController(this.filter);
@@ -85,22 +100,14 @@ class FeedController extends AsyncNotifier<FeedState> {
   }
 
   FeedState? _kept() {
-    final raw = ref.read(localStoreProvider).lastFeed;
-    if (raw == null) return null;
-    try {
-      final page = FeedPage.fromJson(
-        (jsonDecode(raw) as Map).cast<String, dynamic>(),
-      );
-      return page.items.isEmpty
-          ? null
-          : FeedState(
-              items: page.items,
-              nextCursor: page.nextCursor,
-              fromPhone: true,
-            );
-    } catch (_) {
-      return null; // Written by another version: load it again.
-    }
+    final page = keptFeed(ref.read(localStoreProvider));
+    return page == null
+        ? null
+        : FeedState(
+            items: page.items,
+            nextCursor: page.nextCursor,
+            fromPhone: true,
+          );
   }
 
   void _keep(FeedPage page) {

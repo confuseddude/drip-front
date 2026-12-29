@@ -19,16 +19,25 @@ ImageProvider dripImageProvider(String source) {
   return FileImage(File(source));
 }
 
+/// The widths pictures are decoded at. A few steps, not every width, so a
+/// picture shown on two screens at nearly the same size is decoded once and
+/// the second screen has it straight away.
+const _steps = [96, 160, 256, 384, 560, 800, 1080, 1440];
+
+int _step(double pixels) =>
+    _steps.firstWhere((s) => s >= pixels, orElse: pixels.ceil);
+
 /// [source] decoded for a box [logicalWidth] wide, at most as sharp as the
 /// screen. Precaching with the same width warms exactly what is shown.
 ImageProvider dripImageFor(
   BuildContext context,
   String source,
   double logicalWidth,
-) => ResizeImage(
-  dripImageProvider(source),
-  width: (logicalWidth * MediaQuery.devicePixelRatioOf(context)).ceil(),
-);
+) => dripImageAt(source, logicalWidth * MediaQuery.devicePixelRatioOf(context));
+
+/// [dripImageFor] in real pixels, for before there is anything on screen.
+ImageProvider dripImageAt(String source, double pixels) =>
+    ResizeImage(dripImageProvider(source), width: _step(pixels));
 
 /// Cover-fit image with a dark placeholder while decoding / on failure.
 class DripImage extends StatelessWidget {
@@ -78,7 +87,7 @@ class DripImage extends StatelessWidget {
         if (!backdrop) {
           return AnimatedOpacity(
             opacity: frame == null ? 0 : 1,
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 140),
             curve: Curves.easeOut,
             child: child,
           );
@@ -89,7 +98,7 @@ class DripImage extends StatelessWidget {
             Positioned.fill(child: ColoredBox(color: AppColors.elevated)),
             AnimatedOpacity(
               opacity: frame == null ? 0 : 1,
-              duration: const Duration(milliseconds: 240),
+              duration: const Duration(milliseconds: 140),
               curve: Curves.easeOut,
               child: child,
             ),

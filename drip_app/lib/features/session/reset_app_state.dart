@@ -8,6 +8,7 @@ import '../create/create_ootd_controller.dart';
 import '../home/bell_menu.dart';
 import '../home/feed_controller.dart';
 import '../home/piece_shelf.dart';
+import '../home/warm_up.dart';
 import '../onboarding/local_selfie.dart';
 import '../outfits/outfit_controller.dart';
 import '../search/search_controller.dart';
@@ -30,6 +31,7 @@ void resetAppState(WidgetRef ref) {
   ref.read(wardrobeImportProvider.notifier).forget();
   // Pictures kept on the phone, too: the next person starts clean.
   PictureStore.clear().ignore();
+  ref.read(keptAnswersProvider)?.clear().ignore();
   // The picture pinned in the Studio was this account's.
   ref.read(referenceProvider.notifier).unpin();
   // Data sources first so dependants rebuild from fresh repositories.
@@ -47,6 +49,7 @@ void resetAppState(WidgetRef ref) {
     ..invalidate(accountProvider)
     ..invalidate(scrollFeedProvider)
     ..invalidate(shelfProvider)
+    ..invalidate(warmUpProvider)
     ..invalidate(noticesProvider)
     ..invalidate(tryOnRepositoryProvider)
     ..invalidate(tryOnNewsProvider)

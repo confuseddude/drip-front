@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,9 +26,9 @@ class TodayPick extends ConsumerWidget {
   static double pictureHeight(MediaQueryData mq) =>
       (mq.size.height - mq.viewPadding.top - 462).clamp(230.0, 560.0);
 
-  /// How wide the fit is drawn: what it's decoded, and precached, for.
-  static double pictureWidth(MediaQueryData mq) =>
-      math.min(mq.size.width - 24, pictureHeight(mq) * 1080 / 1800);
+  /// What the fit is decoded, and precached, for: the size the Scroll shows
+  /// it at, so tapping it opens on a picture that's already there.
+  static double pictureWidth(MediaQueryData mq) => mq.size.width;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,7 +52,7 @@ class TodayPick extends ConsumerWidget {
             children: [
               if (photo) ...[
                 Positioned.fill(
-                  child: FitPicture(fit, logicalWidth: mq.size.width - 24),
+                  child: FitPicture(fit, logicalWidth: pictureWidth(mq)),
                 ),
                 StageShade(colour: foot),
               ],

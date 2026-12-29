@@ -33,6 +33,7 @@ import 'occasion_stage.dart';
 import 'occasions.dart';
 import 'piece_shelf.dart';
 import 'today_pick.dart';
+import 'warm_up.dart';
 
 /// Home: today's pick, the newest fit from the user's people, occasions, a
 /// brand to start from, then the pieces themselves shelf by shelf.
@@ -42,6 +43,7 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(warmUpProvider);
     // Only the fits matter here: paging in the Scroll must not rebuild Home.
     final feed = ref.watch(
       feedProvider.select((f) => f.whenData((s) => s.items)),
@@ -143,35 +145,55 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
     super.dispose();
   }
 
+  /// Where the last scroll began: which way they were going.
+  double _from = 0;
+
   /// Scrolling that stops a little off a full page finishes the job, so the
-  /// page is seen whole. Further off than that, it's left where they put it.
-  bool _settle(ScrollEndNotification n) {
+  /// page is seen whole. Further off than that, it's left where they put it;
+  /// except between two kinds of clothes, where there's nothing to see but
+  /// two halves: there it goes on the way it was going.
+  bool _settle(ScrollNotification n) {
     if (n.depth != 0) return false;
+    if (n is ScrollStartNotification) _from = n.metrics.pixels;
+    if (n is ScrollEndNotification) {
+      // Once the last of the movement has been laid out.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _finish());
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+    return false;
+  }
+
+  void _finish() {
+    if (!mounted || !_scroll.hasClients) return;
+    if (_scroll.position.isScrollingNotifier.value) return; // Off again.
     final view = context.findRenderObject();
-    if (view is! RenderBox || !view.hasSize) return false;
-    for (final key in _pages) {
+    if (view is! RenderBox || !view.hasSize) return;
+    final height = view.size.height;
+    double? nearest, above, below;
+    for (final (i, key) in _pages.indexed) {
       final box = key.currentContext?.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
       if (box.size.height < 100) continue;
       final off = box.localToGlobal(Offset.zero, ancestor: view).dy;
-      if (off.abs() < 1) return false;
-      if (off.abs() > view.size.height * 0.24) continue;
-      final to = (_scroll.offset + off).clamp(
-        0.0,
-        _scroll.position.maxScrollExtent,
-      );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scroll.hasClients) return;
-        _scroll.animateTo(
-          to,
-          duration: Motion.dur(context, Motion.content),
-          curve: Motion.out,
-        );
-      });
-      WidgetsBinding.instance.ensureVisualUpdate();
-      return false;
+      if (nearest == null || off.abs() < nearest.abs()) nearest = off;
+      if (i == 0) continue;
+      if (off <= 0) above = off;
+      if (off > 0 && off < height) below ??= off;
     }
-    return false;
+    if (nearest == null || nearest.abs() < 1) return;
+    if (above != null && below != null) {
+      // Barely moved: back to the page they were on.
+      final down = _scroll.offset > _from;
+      final moved = down ? -above : below;
+      nearest = (moved > height * 0.12) == down ? below : above;
+    } else if (nearest.abs() > height * 0.24) {
+      return;
+    }
+    _scroll.animateTo(
+      (_scroll.offset + nearest).clamp(0.0, _scroll.position.maxScrollExtent),
+      duration: Motion.dur(context, Motion.content),
+      curve: Motion.out,
+    );
   }
 
   Future<void> _refresh() async {
@@ -208,7 +230,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
           color: context.palette.accent,
           backgroundColor: AppColors.surface,
           onRefresh: _refresh,
-          child: NotificationListener<ScrollEndNotification>(
+          child: NotificationListener<ScrollNotification>(
             onNotification: _settle,
             child: CustomScrollView(
               controller: _scroll,
