@@ -501,6 +501,14 @@ class OnboardingState {
     'colourSeason': ?colourSeason,
   };
 
+  /// Which side of the shop loose pieces come from: `men`, `women`, or null
+  /// for both.
+  String? get shopsFor => switch (gender) {
+    'male' => 'men',
+    'female' => 'women',
+    _ => null,
+  };
+
   Map<String, dynamic> mergedInto(Map<String, dynamic> saved) => {
     ...saved,
     ...toPrefs(),

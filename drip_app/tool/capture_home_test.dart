@@ -174,7 +174,12 @@ class _Feed extends MockFeedRepository {
   }
 
   @override
-  Future<PiecePage> pieces(String slot, {String? cursor, String? brand}) async {
+  Future<PiecePage> pieces(
+    String slot, {
+    String? cursor,
+    String? brand,
+    String? gender,
+  }) async {
     if (never) return Completer<PiecePage>().future;
     return PiecePage(
       items: [

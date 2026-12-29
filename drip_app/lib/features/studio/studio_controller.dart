@@ -11,6 +11,7 @@ import '../../data/models/studio.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/local_store.dart';
 import '../outfits/outfit_controller.dart';
+import '../session/session_controller.dart';
 import 'studio_layouts.dart';
 
 /// What the canvas looks like at one moment: the pieces, where the user put
@@ -96,7 +97,14 @@ final studioPiecesProvider =
     FutureProvider.family<List<StudioPiece>, (String, bool)>(
       (ref, key) => ref
           .watch(studioRepositoryProvider)
-          .pieces(key.$1, fromWardrobe: key.$2),
+          .pieces(
+            key.$1,
+            fromWardrobe: key.$2,
+            // Their own clothes are all theirs, whatever the label says.
+            gender: key.$2
+                ? null
+                : ref.watch(onboardingProvider.select((s) => s.shopsFor)),
+          ),
     );
 
 /// Pieces in [category] from the fits the user saved or liked. A fit's piece
@@ -120,9 +128,8 @@ final savedStudioPiecesProvider =
         }
       }
       if (images.isEmpty && names.isEmpty) return [...out.values];
-      final all = await ref.watch(
-        studioPiecesProvider((category, false)).future,
-      );
+      // Everyone's pieces: a saved fit can be from either side of the shop.
+      final all = await ref.watch(studioRepositoryProvider).pieces(category);
       for (final p in all) {
         if (images.contains(p.image) || names.contains(p.name.toLowerCase())) {
           out[p.id] ??= p;

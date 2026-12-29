@@ -166,6 +166,7 @@ class _Studio extends MockStudioRepository {
     String category, {
     bool fromWardrobe = false,
     String? subcategory,
+    String? gender,
   }) async => _pieces.where((p) => p.category == category).toList();
 }
 

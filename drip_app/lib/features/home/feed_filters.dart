@@ -139,10 +139,10 @@ class _BrandSheetState extends ConsumerState<_BrandSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('One brand, every fit', style: AppText.display(20)),
+                Text('Fits with a brand you like', style: AppText.display(20)),
                 const SizedBox(height: 4),
                 Text(
-                  'Pick one and the whole feed wears it.',
+                  'Every fit will have something from it.',
                   style: AppText.manrope(14, color: AppColors.muted),
                 ),
                 if (all.length > 8) ...[

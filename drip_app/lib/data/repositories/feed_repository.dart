@@ -44,7 +44,13 @@ abstract interface class FeedRepository {
   Future<void> signal(String outfitId, String action, {int? dwellMs});
 
   /// Loose pieces of one kind ([slot]: `top`, `shoes`…) for Home's shelves.
-  Future<PiecePage> pieces(String slot, {String? cursor, String? brand});
+  /// [gender] is `men` or `women` (unisex always comes too); null is both.
+  Future<PiecePage> pieces(
+    String slot, {
+    String? cursor,
+    String? brand,
+    String? gender,
+  });
 
   /// The newest activity, for the bell on Home.
   Future<List<Notice>> notices();
@@ -78,7 +84,12 @@ class ApiFeedRepository implements FeedRepository {
       });
 
   @override
-  Future<PiecePage> pieces(String slot, {String? cursor, String? brand}) async {
+  Future<PiecePage> pieces(
+    String slot, {
+    String? cursor,
+    String? brand,
+    String? gender,
+  }) async {
     final json = await _api.get(
       '/studio/pieces',
       query: {
@@ -90,6 +101,7 @@ class ApiFeedRepository implements FeedRepository {
         'limit': '12',
         'cursor': ?cursor,
         'brand': ?brand,
+        'gender': ?gender,
       },
     ) as Map;
     return PiecePage(
@@ -151,7 +163,12 @@ class MockFeedRepository implements FeedRepository {
   }
 
   @override
-  Future<PiecePage> pieces(String slot, {String? cursor, String? brand}) async {
+  Future<PiecePage> pieces(
+    String slot, {
+    String? cursor,
+    String? brand,
+    String? gender,
+  }) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     return PiecePage(
       items: [

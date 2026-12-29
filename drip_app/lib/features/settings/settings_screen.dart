@@ -9,14 +9,15 @@ import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/platform/shop_link.dart';
 import '../../core/widgets/controls.dart';
-import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/overlays.dart';
 import '../../core/widgets/tap.dart';
 import '../../core/widgets/top_bar.dart';
 import '../../data/api/api_client.dart';
 import '../../data/models/account.dart';
+import '../../data/models/user.dart';
 import '../../data/providers.dart';
 import '../profile/profile_edit.dart';
+import '../profile/profile_view.dart' show Avatar;
 import '../../routing/main_shell.dart';
 import '../session/reset_app_state.dart';
 import '../session/session_controller.dart';
@@ -197,7 +198,7 @@ class SettingsScreen extends ConsumerWidget {
                 _Me(
                   name: me?.name ?? '',
                   handle: me == null ? '' : '@${me.handle}',
-                  avatar: me?.avatar ?? '',
+                  user: me,
                   onTap: () => context.go('/me'),
                   onPhoto: () => showProfilePhotoSheet(context, ref),
                 ),
@@ -375,13 +376,13 @@ class _Me extends StatelessWidget {
   const _Me({
     required this.name,
     required this.handle,
-    required this.avatar,
+    required this.user,
     required this.onTap,
     required this.onPhoto,
   });
   final String name;
   final String handle;
-  final String avatar;
+  final DripUser? user;
   final VoidCallback onTap;
   final VoidCallback onPhoto;
 
@@ -399,11 +400,10 @@ class _Me extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ClipOval(
-                  child: avatar.isEmpty
-                      ? ColoredBox(color: AppColors.elevated)
-                      : DripImage(avatar, logicalWidth: 68),
-                ),
+                if (user case final u?)
+                  Avatar(u, size: 68)
+                else
+                  ClipOval(child: ColoredBox(color: AppColors.elevated)),
                 Align(
                   alignment: Alignment.bottomRight,
                   child: Container(

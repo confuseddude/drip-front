@@ -16,6 +16,7 @@ import '../../data/models/stylist.dart';
 import '../../data/models/tryon.dart';
 import '../../data/providers.dart';
 import '../outfits/shop_sheet.dart';
+import '../session/session_controller.dart';
 import '../tryon/start_tryon.dart';
 import '../tryon/tryon_queue.dart';
 
@@ -42,13 +43,17 @@ class ShelfController extends AsyncNotifier<List<StudioPiece>> {
   ShelfController(this.kind);
   final PieceKind kind;
   String? _next;
+  String? _gender;
   bool _loading = false;
 
   @override
   Future<List<StudioPiece>> build() async {
     // Scrolled past and back: it's still there.
     ref.keepAlive();
-    final page = await ref.watch(feedRepositoryProvider).pieces(kind.slot);
+    _gender = ref.watch(onboardingProvider.select((s) => s.shopsFor));
+    final page = await ref
+        .watch(feedRepositoryProvider)
+        .pieces(kind.slot, gender: _gender);
     _next = page.nextCursor;
     return _usable(page.items);
   }
@@ -66,7 +71,7 @@ class ShelfController extends AsyncNotifier<List<StudioPiece>> {
     try {
       final page = await ref
           .read(feedRepositoryProvider)
-          .pieces(kind.slot, cursor: cursor);
+          .pieces(kind.slot, cursor: cursor, gender: _gender);
       if (!ref.mounted) return;
       _next = page.nextCursor;
       final seen = {for (final p in now) p.id};

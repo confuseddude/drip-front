@@ -63,8 +63,11 @@ class DripSwitch extends StatelessWidget {
         child: Container(
           width: 20,
           height: 20,
-          decoration: const BoxDecoration(
-            color: AppColors.cream,
+          decoration: BoxDecoration(
+            // Cream on a pale accent (Vault Cream) is a blank pill.
+            color: value && context.palette.accent.computeLuminance() > 0.5
+                ? AppColors.base
+                : AppColors.cream,
             shape: BoxShape.circle,
           ),
         ),

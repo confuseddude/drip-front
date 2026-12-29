@@ -13,6 +13,7 @@ abstract interface class StudioRepository {
     String category, {
     bool fromWardrobe = false,
     String? subcategory,
+    String? gender,
   });
 
   /// Creates ([id] null) or replaces a user fit. The server scores it.
@@ -77,6 +78,7 @@ class ApiStudioRepository implements StudioRepository {
     String category, {
     bool fromWardrobe = false,
     String? subcategory,
+    String? gender,
   }) async {
     final json = await _api.get(
       '/studio/pieces',
@@ -84,6 +86,7 @@ class ApiStudioRepository implements StudioRepository {
         'slot': StudioSlots.slot(category),
         'source': fromWardrobe ? 'wardrobe' : 'catalog',
         'subcategory': ?subcategory,
+        'gender': ?gender,
       },
     ) as Map;
     return [
@@ -192,6 +195,7 @@ class MockStudioRepository implements StudioRepository {
     String category, {
     bool fromWardrobe = false,
     String? subcategory,
+    String? gender,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     return MockContent.studioPieces
