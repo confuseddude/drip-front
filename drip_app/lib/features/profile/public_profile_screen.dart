@@ -73,7 +73,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         title: user.name,
         children: [
           ActionRow(
-            icon: Icons.ios_share_rounded,
+            icon: Icons.send_outlined,
             label: 'Send this profile to someone',
             onTap: () => Navigator.of(ctx).pop('share'),
           ),

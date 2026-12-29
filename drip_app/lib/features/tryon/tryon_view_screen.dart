@@ -250,7 +250,7 @@ class _Foot extends StatelessWidget {
                 children: [
                   for (final (icon, label, act) in [
                     (Icons.file_download_outlined, 'Save', onSave),
-                    (Icons.ios_share_rounded, 'Share', onShare),
+                    (Icons.send_outlined, 'Share', onShare),
                     (Icons.photo_camera_back_outlined, 'New scene', onRestage),
                     (Icons.delete_outline_rounded, 'Delete', onDelete),
                   ])

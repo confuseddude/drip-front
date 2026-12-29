@@ -8,10 +8,12 @@ import '../features/auth/sign_in_screen.dart';
 import '../core/motion.dart';
 import '../features/home/home_screen.dart';
 import '../features/home/ootd_viewer_screen.dart';
+import '../features/home/piece_shelf.dart';
 import '../data/models/worn.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/onboarding/style_editor_screen.dart';
 import '../features/scroll/fashion_scroll_screen.dart';
+import '../features/scroll/piece_scroll_screen.dart';
 import '../features/outfits/outfit_detail_screen.dart';
 import '../features/photoshoot/photo_edit_screen.dart';
 import '../features/selfie/selfie_gallery_screen.dart';
@@ -290,6 +292,26 @@ final routerProvider = Provider<GoRouter>((ref) {
                 brand: state.uri.queryParameters['brand'],
               ),
             ),
+          ),
+          GoRoute(
+            path: '/pieces/:kind',
+            redirect: (_, s) =>
+                PieceKind.values.any((k) => k.name == s.pathParameters['kind'])
+                ? null
+                : '/home',
+            pageBuilder: (context, state) {
+              final kind = PieceKind.values.byName(
+                state.pathParameters['kind']!,
+              );
+              return tabPage(
+                state,
+                PieceScrollScreen(
+                  key: ValueKey(kind),
+                  kind: kind,
+                  startId: state.uri.queryParameters['id'],
+                ),
+              );
+            },
           ),
           _page('/tryons', (_) => const TryOnsScreen()),
           _page('/search', (_) => const SearchScreen()),

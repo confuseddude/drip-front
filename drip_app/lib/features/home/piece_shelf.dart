@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/motion.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/auto_pager.dart';
 import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/fit_stage.dart';
 import '../../core/widgets/overlays.dart';
@@ -14,28 +15,23 @@ import '../../core/widgets/tap.dart';
 import '../../data/api/api_client.dart';
 import '../../data/models/stylist.dart';
 import '../../data/models/tryon.dart';
-import '../../data/providers.dart';
-import '../outfits/shop_sheet.dart';
-import '../session/session_controller.dart';
-import '../tryon/start_tryon.dart';
+import '../../routing/main_shell.dart';
 import '../tryon/tryon_queue.dart';
+import '../../data/providers.dart';
+import '../session/session_controller.dart';
+import 'occasion_stage.dart';
 
-/// A kind of piece Home has a shelf for. Each is cut to the shape of what's
-/// on it: trousers stand tall, shoes lie wide.
+/// A kind of piece: a page on Home, and a feed of its own.
 enum PieceKind {
-  tops('top', 'Tops', 164, 176),
-  bottoms('bottom', 'Bottoms', 148, 216),
-  shoes('shoes', 'Shoes', 188, 138),
-  layers('outer', 'Layers', 176, 190),
-  extras('accessory', 'Extras', 148, 140);
+  tops('top', 'Tops'),
+  bottoms('bottom', 'Bottoms'),
+  shoes('shoes', 'Shoes'),
+  layers('outer', 'Layers'),
+  extras('accessory', 'Extras');
 
-  const PieceKind(this.slot, this.label, this.width, this.height);
+  const PieceKind(this.slot, this.label);
   final String slot;
   final String label;
-  final double width;
-
-  /// Of the picture; the words go under it.
-  final double height;
 }
 
 /// One shelf's pieces, a page at a time.
@@ -45,6 +41,9 @@ class ShelfController extends AsyncNotifier<List<StudioPiece>> {
   String? _next;
   String? _gender;
   bool _loading = false;
+
+  /// Whether there's another page to ask for.
+  bool get hasMore => _next != null;
 
   @override
   Future<List<StudioPiece>> build() async {
@@ -153,234 +152,188 @@ Future<void> toggleWish(
   }
 }
 
-/// A row of pieces of one kind, each to try on, shop or want. Nothing at all
-/// when the catalogue has none, or can't be reached (Home has already said
-/// so at the top).
-class PieceShelf extends ConsumerWidget {
-  const PieceShelf(this.kind, {super.key});
+/// A kind of clothes with the page to itself: its pieces come round one at a
+/// time, the room taking a little of each one's colour. Tap one to scroll
+/// through nothing but that kind, from there.
+///
+/// Nothing at all when the catalogue has none, or can't be reached (Home has
+/// already said so at the top).
+class KindStage extends ConsumerStatefulWidget {
+  const KindStage(this.kind, {super.key, required this.height});
   final PieceKind kind;
+  final double height;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pieces = ref.watch(shelfProvider(kind));
-    final list = pieces.value;
-    if (pieces.hasError && list == null) return const SizedBox.shrink();
-    if (list != null && list.isEmpty) return const SizedBox.shrink();
-    // The words under the picture grow with the user's text size.
-    final words = MediaQuery.textScalerOf(context).scale(60) + 58;
-    return Padding(
-      padding: const EdgeInsets.only(top: 34),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-            child: Semantics(
-              header: true,
-              child: Text(kind.label, style: AppText.display(22)),
-            ),
-          ),
-          SizedBox(
-            height: kind.height + words,
-            child: list == null
-                ? _ShelfSkeleton(kind: kind)
-                : NotificationListener<ScrollNotification>(
-                    onNotification: (n) {
-                      if (n.metrics.extentAfter < 500) {
-                        ref.read(shelfProvider(kind).notifier).loadMore();
-                      }
-                      return true;
-                    },
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: list.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 12),
-                      itemBuilder: (_, i) => _PieceCard(
-                        key: ValueKey(list[i].id),
-                        piece: list[i],
-                        kind: kind,
-                      ),
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
+  ConsumerState<KindStage> createState() => _KindStageState();
 }
 
-class _PieceCard extends ConsumerWidget {
-  const _PieceCard({super.key, required this.piece, required this.kind});
-  final StudioPiece piece;
-  final PieceKind kind;
-
-  void _tryOn(BuildContext context, WidgetRef ref) => startTryOn(
-    context,
-    ref,
-    TryOnRequest.pieces([piece.id], title: piece.name, image: piece.image),
-  );
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.palette;
-    final tone = StageTone.of(p);
-    final wished = ref.watch(
-      wishedPiecesProvider.select((w) => w.containsKey(piece.id)),
-    );
-    return SizedBox(
-      width: kind.width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: kind.height,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Tap(
-                    onTap: () => openStoreLink(
-                      context,
-                      piece.buyUrl,
-                      store: piece.brand ?? '',
-                    ),
-                    semanticLabel: '${piece.name}. Open it in the shop',
-                    scale: 0.985,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18 * p.roundness),
-                      child: StageGround(
-                        tone: tone,
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: SizedBox.expand(
-                            child: DripImage(
-                              piece.image,
-                              fit: BoxFit.contain,
-                              logicalWidth: kind.width,
-                              backdrop: false,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  child: Tap(
-                    onTap: () => toggleWish(context, ref, piece.id),
-                    scale: 0.86,
-                    semanticLabel: wished
-                        ? 'Take ${piece.name} off your wishlist'
-                        : 'Add ${piece.name} to your wishlist',
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Icon(
-                        wished
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        size: 21,
-                        color: wished ? AppColors.red : tone.ink,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            piece.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.manrope(14, weight: FontWeight.w700),
-          ),
-          const SizedBox(height: 1),
-          Row(
-            children: [
-              if (piece.price > 0) ...[
-                Text(formatPrice(piece.price), style: AppText.mono(12.5)),
-                const SizedBox(width: 7),
-              ],
-              if (piece.brand != null)
-                Flexible(
-                  child: Text(
-                    piece.brand!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.manrope(12.5, color: AppColors.muted),
-                  ),
-                ),
-            ],
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: TextAction(
-                  'Try on',
-                  padding: EdgeInsets.zero,
-                  // Quiet: the screen's one loud button is on today's pick.
-                  color: AppColors.cream,
-                  onTap: () => _tryOn(context, ref),
-                ).alignedStart,
-              ),
-              if (piece.buyUrl != null && piece.buyUrl!.isNotEmpty)
-                Tap(
-                  onTap: () => openStoreLink(
-                    context,
-                    piece.buyUrl,
-                    store: piece.brand ?? '',
-                  ),
-                  semanticLabel: 'Shop ${piece.name}',
-                  scale: 0.9,
-                  child: const SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Icon(
-                      Icons.shopping_bag_outlined,
-                      size: 20,
-                      color: AppColors.cream,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-extension on Widget {
-  Widget get alignedStart =>
-      Align(alignment: Alignment.centerLeft, widthFactor: 1, child: this);
-}
-
-class _ShelfSkeleton extends StatelessWidget {
-  const _ShelfSkeleton({required this.kind});
-  final PieceKind kind;
+class _KindStageState extends ConsumerState<KindStage> {
+  /// Enough for a good look round; the feed behind it has the rest.
+  static const _round = 12;
+  int _at = 0;
 
   @override
   Widget build(BuildContext context) {
-    return ShimmerScope(
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: 4,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (_, _) => SizedBox(
-          width: kind.width,
+    final kind = widget.kind;
+    final pieces = ref.watch(shelfProvider(kind));
+    final list = pieces.value?.take(_round).toList();
+    if (pieces.hasError && list == null) return const SizedBox.shrink();
+    if (list != null && list.isEmpty) return const SizedBox.shrink();
+    final now = list == null ? null : list[_at % list.length];
+    final tone = StageTone.show(context.palette, now?.hex);
+    return SizedBox(
+      height: widget.height,
+      child: LivingGround(
+        tone: tone,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (list == null)
+              const ShimmerScope(
+                child: Center(
+                  child: Skeleton(width: 220, height: 300, radius: 28),
+                ),
+              )
+            else
+              AutoPager(
+                count: list.length,
+                onPage: (i) => setState(() => _at = i),
+                itemBuilder: (_, i) => _StagePiece(
+                  piece: list[i],
+                  kind: kind,
+                  ink: tone.ink,
+                  onTap: () => openPieces(context, kind, id: list[i].id),
+                ),
+              ),
+            Positioned(
+              left: 20,
+              right: 20,
+              top: 16,
+              child: IgnorePointer(
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      kind.label,
+                      style: AppText.display(
+                        44,
+                        lineHeight: 48,
+                        color: tone.ink,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the feed of nothing but [kind], on piece [id] when given.
+void openPieces(BuildContext context, PieceKind kind, {String? id}) {
+  Haptics.tick();
+  TabDirection.value = 1;
+  context.push(piecesPath(kind, id: id));
+}
+
+String piecesPath(PieceKind kind, {String? id}) => Uri(
+  path: '/pieces/${kind.name}',
+  queryParameters: id == null ? null : {'id': id},
+).toString();
+
+class _StagePiece extends StatelessWidget {
+  const _StagePiece({
+    required this.piece,
+    required this.kind,
+    required this.ink,
+    required this.onTap,
+  });
+  final StudioPiece piece;
+  final PieceKind kind;
+  final Color ink;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return Tap(
+      onTap: onTap,
+      scale: 1,
+      semanticLabel: '${piece.name}. See all ${kind.label.toLowerCase()}',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            70,
+            20,
+            MediaQuery.paddingOf(context).bottom + 20,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Skeleton(width: kind.width, height: kind.height, radius: 18),
-              const SizedBox(height: 12),
-              const Skeleton(width: 110, height: 12, radius: 6),
-              const SizedBox(height: 8),
-              const Skeleton(width: 70, height: 12, radius: 6),
+              Expanded(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: DripImage(
+                    piece.image,
+                    fit: BoxFit.contain,
+                    logicalWidth: width.clamp(0, 720) - 40,
+                    backdrop: false,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.4,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            piece.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.manrope(
+                              18,
+                              weight: FontWeight.w800,
+                              lineHeight: 23,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                if (piece.price > 0)
+                                  TextSpan(
+                                    text: '${formatPrice(piece.price)}  ',
+                                    style: AppText.mono(15, color: ink),
+                                  ),
+                                TextSpan(text: piece.brand ?? ''),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.manrope(
+                              15,
+                              color: ink.withValues(alpha: 0.82),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    StageGo(color: ink),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

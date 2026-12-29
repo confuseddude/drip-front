@@ -8,6 +8,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/fit_stage.dart';
+import '../../core/widgets/line_icon.dart';
 import '../../core/widgets/tap.dart';
 import '../../data/models/outfit.dart';
 import '../../data/models/tryon.dart';
@@ -147,10 +148,12 @@ class TodayPick extends ConsumerWidget {
                                   16 * p.roundness,
                                 ),
                               ),
-                              child: Icon(
-                                Icons.ios_share_rounded,
-                                size: 21,
-                                color: ink,
+                              child: Center(
+                                child: DripIcon(
+                                  LineIcon.share,
+                                  size: 23,
+                                  color: ink,
+                                ),
                               ),
                             ),
                           ),

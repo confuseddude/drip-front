@@ -27,6 +27,8 @@ void main() {
   final tryIt = find.byWidgetPredicate(
     (w) => w is Tap && w.semanticLabel == 'Try this fit on',
   );
+  Finder button(String label) =>
+      find.byWidgetPredicate((w) => w is Tap && w.semanticLabel == label);
   final feed = MockFeedRepository(
     outfits: [apiFit('one'), apiFit('two'), apiFit('three')],
   );
@@ -109,7 +111,10 @@ void main() {
     await settle(t);
     expect(find.byType(TryOnSetupSheet), findsNothing);
     expect(repo.jobs, hasLength(1));
-    expect(find.text('Coming'), findsOneWidget);
+    expect(
+      button('Your try-on is on its way. Open your try-ons'),
+      findsOneWidget,
+    );
     expect(find.textContaining('About half a minute'), findsOneWidget);
     await end(t);
   });
@@ -123,10 +128,10 @@ void main() {
     expect(c.read(tryOnQueueProvider).requireValue.wearing('one'), isNotNull);
     expect(find.text("You're in"), findsOneWidget);
     // Showing the user now, so the button goes back to the flat-lay.
-    expect(find.text('The fit'), findsOneWidget);
-    await t.tap(find.text('The fit'));
+    expect(button('Show the fit'), findsOneWidget);
+    await t.tap(button('Show the fit'));
     await settle(t);
-    expect(find.text('On you'), findsOneWidget);
+    expect(button('Show it on you'), findsOneWidget);
     await end(t);
   });
 

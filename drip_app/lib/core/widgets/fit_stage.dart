@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/outfit.dart';
+import '../motion.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../theme/app_theme.dart';
@@ -28,6 +29,44 @@ class StageTone {
 
   /// Text on it.
   final Color ink;
+
+  static StageTone lerp(StageTone a, StageTone b, double t) => StageTone(
+    ground: Color.lerp(a.ground, b.ground, t)!,
+    lift: Color.lerp(a.lift, b.lift, t)!,
+    ink: Color.lerp(a.ink, b.ink, t)!,
+  );
+
+  /// The full-screen feed's room for clothes of these colours. Dark at the
+  /// edges like the rest of the feed, but lit behind the clothes by as much as
+  /// they need: black trousers would vanish into a black page.
+  static StageTone behind(
+    DripPalette p, {
+    int? tint,
+    Iterable<int> clothes = const [],
+  }) {
+    final night = of(p, tint: tint, night: true);
+    var darkest = 1.0;
+    for (final c in clothes) {
+      final l = Color(0xFF000000 | c).computeLuminance();
+      if (l < darkest) darkest = l;
+    }
+    // 0 for a pale fit, 1 when something in it is nearly black.
+    final need = clothes.isEmpty ? 0.4 : (1 - darkest / 0.16).clamp(0.0, 1.0);
+    final hue = HSLColor.fromColor(tint == null ? p.wash : Color(tint));
+    final lit = HSLColor.fromAHSL(
+      1,
+      hue.hue,
+      (hue.saturation * 0.4).clamp(0.05, 0.22),
+      0.26 + 0.24 * need,
+    ).toColor();
+    return StageTone(ground: night.ground, lift: lit, ink: night.ink);
+  }
+
+  /// The room for one piece of colour [hex] on Home: the theme's paper, or its
+  /// dark lit behind the piece by as much as it needs ([behind]).
+  static StageTone show(DripPalette p, int? hex) => p.clarity <= 0.2
+      ? of(p, tint: hex)
+      : behind(p, tint: hex, clothes: [?hex]);
 
   /// Paper themes (Vault Cream, Oxblood Linen) get a paper room; every other
   /// theme a dark one. [night] keeps it dark whatever the theme, for the
@@ -96,6 +135,28 @@ class StageGround extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A [StageGround] that changes colour smoothly when its [tone] does.
+class LivingGround extends StatelessWidget {
+  const LivingGround({super.key, required this.tone, this.child});
+  final StageTone tone;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<StageTone>(
+    tween: _ToneTween(end: tone),
+    duration: Motion.dur(context, Motion.theme),
+    child: child,
+    builder: (_, tone, child) => StageGround(tone: tone, child: child),
+  );
+}
+
+class _ToneTween extends Tween<StageTone> {
+  _ToneTween({super.end});
+
+  @override
+  StageTone lerp(double t) => StageTone.lerp(begin!, end!, t);
 }
 
 /// Keeps words legible over a photo that fills the stage: dark at the top
@@ -191,6 +252,7 @@ class FitPicture extends StatelessWidget {
     super.key,
     required this.logicalWidth,
     this.small = false,
+    this.bare = false,
     this.semanticLabel,
   });
 
@@ -201,7 +263,28 @@ class FitPicture extends StatelessWidget {
 
   /// A tile: the small file is plenty.
   final bool small;
+
+  /// Fills a page of its own colour ([printGround]): no rounded corners.
+  final bool bare;
   final String? semanticLabel;
+
+  /// The page a flat-lay with no cut-out layer sits on, so its edges can't be
+  /// seen: the picture's own ground, turned down as the picture is. Null when
+  /// it doesn't need one.
+  static Color? printGround(Outfit fit) {
+    final layer = fit.imageLayer;
+    final tint = fit.tint;
+    if (!fit.isCollage || tint == null || (layer?.isNotEmpty ?? false)) {
+      return null;
+    }
+    final c = Color(tint);
+    return Color.from(
+      alpha: 1,
+      red: c.r * _dusk.r,
+      green: c.g * _dusk.g,
+      blue: c.b * _dusk.b,
+    );
+  }
 
   /// What it loads first, for precaching.
   static String source(Outfit fit, {bool small = false}) {
@@ -229,6 +312,7 @@ class FitPicture extends StatelessWidget {
       image: small ? fit.thumb : fit.image,
       logicalWidth: logicalWidth,
       semanticLabel: semanticLabel,
+      round: !bare,
     );
     if (layer == null || layer.isEmpty) return print;
     return DripImage(
@@ -308,7 +392,9 @@ class _Print extends StatelessWidget {
     required this.image,
     required this.logicalWidth,
     required this.semanticLabel,
+    required this.round,
   });
+  final bool round;
   final String image;
   final double logicalWidth;
   final String? semanticLabel;
@@ -321,7 +407,9 @@ class _Print extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: aspect,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(20 * context.palette.roundness),
+          borderRadius: BorderRadius.circular(
+            round ? 20 * context.palette.roundness : 0,
+          ),
           child: ColorFiltered(
             colorFilter: const ColorFilter.mode(
               FitPicture._dusk,

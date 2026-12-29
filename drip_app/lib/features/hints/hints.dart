@@ -124,8 +124,8 @@ const hints = [
     route: '/scroll',
     anchor: 'scroll.rail',
     text:
-        'See any fit on you: tap Try on and keep scrolling. The flag at the '
-        'bottom tells us when something looks off.',
+        'Tap the hanger to see this fit on you, and keep scrolling while it '
+        'is made. The flag tells us when something looks off.',
   ),
   Hint(
     'studio.new',

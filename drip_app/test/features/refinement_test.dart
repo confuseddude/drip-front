@@ -249,9 +249,7 @@ void main() {
       await openHome(t);
       await scrollHomeTo(t, find.text('Shop by occasion'));
       expect(find.text('Shop by occasion'), findsOneWidget);
-      await t.ensureVisible(find.text('Date night'));
-      await settle(t, 300);
-      await t.tap(find.text('Date night'));
+      await t.tap(find.bySemanticsLabel('Fits for Date night').first);
       await settle(t, 1200);
       expect(find.byType(FashionScrollScreen), findsOneWidget);
       // The top bar's occasion pill names it.

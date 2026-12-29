@@ -192,7 +192,7 @@ void main() {
 
   group('collage framing', () {
     for (final entry in _sizes.entries) {
-      testWidgets('whole, large and clear of the chrome on ${entry.key}', (
+      testWidgets('whole, unboxed and as big as it goes on ${entry.key}', (
         t,
       ) async {
         final fit = _collage();
@@ -205,28 +205,39 @@ void main() {
         final name = t.getRect(find.text(fit.title));
         final like = t.getRect(tapLabelled('Like'));
 
-        // Whole: inside the screen, below the status bar, above the identity.
+        // Whole, and as big as the screen lets it be: edge to edge on a tall
+        // phone, with only its last margin behind the words.
         expect(collage.left, greaterThanOrEqualTo(0));
         expect(collage.right, lessThanOrEqualTo(screen.width));
         expect(collage.top, greaterThanOrEqualTo(0));
-        expect(collage.bottom, lessThanOrEqualTo(name.top));
-        // Full width, centred: no gutter kept for the rail, which floats over
-        // the corner collages leave empty (layout v3).
-        expect(collage.left, greaterThanOrEqualTo(12 - 0.5));
+        expect(collage.bottom - name.top, lessThan(40));
         expect(screen.width - collage.right, closeTo(collage.left, 0.5));
-        expect(like.right, greaterThan(collage.right - collage.width * 0.14));
-        // Not tiny.
-        expect(collage.width, greaterThan(screen.width * 0.5));
+        expect(
+          collage.width,
+          greaterThan(screen.width * (screen.height > 800 ? 0.88 : 0.55)),
+        );
+        // No card round it.
+        expect(
+          find.ancestor(of: collageImage, matching: find.byType(ClipRRect)),
+          isNot(
+            predicate<Finder>(
+              (f) => t
+                  .widgetList<ClipRRect>(f)
+                  .any(
+                    (c) =>
+                        c.borderRadius != BorderRadius.zero &&
+                        t.getSize(find.byWidget(c)).width < screen.width,
+                  ),
+            ),
+          ),
+        );
+        expect(like.right, greaterThan(screen.width - 12));
 
-        // Opening the details shrinks it instead of covering it.
+        // Opening the words lays them over it: the clothes don't move.
         await t.tap(find.bySemanticsLabel(RegExp('Show more')));
         await settle(t, 600);
-        final open = t.getRect(collageImage);
-        final shop = t.getRect(find.textContaining('Shop all'));
-        final nameOpen = t.getRect(find.text(fit.title));
-        expect(open.bottom, lessThanOrEqualTo(nameOpen.top));
-        expect(open.bottom, lessThanOrEqualTo(shop.top));
-        expect(open.right, lessThanOrEqualTo(screen.width));
+        expect(t.getRect(collageImage), collage);
+        expect(find.textContaining('Shop all'), findsOneWidget);
       });
     }
 

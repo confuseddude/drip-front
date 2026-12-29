@@ -13,6 +13,7 @@ import '../../core/widgets/tap.dart';
 import '../../data/models/tryon.dart';
 import '../../data/providers.dart';
 import '../../routing/main_shell.dart';
+import '../brands/brand_logo.dart';
 import 'feed_controller.dart';
 import 'occasions.dart';
 
@@ -55,157 +56,354 @@ String brandLabel(List<BrandOption> brands, String id) {
   return id.isEmpty ? id : id[0].toUpperCase() + id.substring(1);
 }
 
-/// Every occasion, to switch the Scroll to; [current] is ticked.
-void showOccasionPicker(
-  BuildContext context, {
-  required String? current,
-  required ValueChanged<String?> onPick,
-}) {
-  showDripSheet<void>(
-    context,
-    builder: (ctx) => SheetContent(
-      title: 'Dressing for',
-      children: [
-        PickRow(
-          label: 'Anything',
-          line: 'Everything, ranked for you',
-          on: current == null,
-          onTap: () {
-            Navigator.of(ctx).pop();
-            onPick(null);
-          },
-        ),
-        for (final o in Occasions.all)
-          PickRow(
-            label: o.label,
-            line: o.line,
-            on: o.id == current,
-            onTap: () {
-              Navigator.of(ctx).pop();
-              onPick(o.id);
-            },
-          ),
-      ],
-    ),
-  );
+/// The two ways to narrow the feed.
+enum BrowseBy {
+  occasion('Occasions'),
+  brand('Brands');
+
+  const BrowseBy(this.label);
+  final String label;
 }
 
-/// Every brand with fits; pick one and every fit comes from it. [current] is
-/// ticked.
-void showBrandPicker(
+/// Occasions and brands in one place: a switch between the two, everything in
+/// view to tap. The two combine, so picking one keeps the other.
+void showBrowse(
   BuildContext context, {
-  required String? current,
-  required ValueChanged<String?> onPick,
+  required FeedFilter current,
+  required ValueChanged<FeedFilter> onPick,
+  BrowseBy start = BrowseBy.occasion,
 }) {
   showDripSheet<void>(
     context,
     scrollable: true,
-    builder: (_) => _BrandSheet(current: current, onPick: onPick),
+    builder: (_) =>
+        _BrowseSheet(current: current, onPick: onPick, start: start),
   );
 }
 
-class _BrandSheet extends ConsumerStatefulWidget {
-  const _BrandSheet({required this.current, required this.onPick});
-  final String? current;
-  final ValueChanged<String?> onPick;
+class _BrowseSheet extends ConsumerStatefulWidget {
+  const _BrowseSheet({
+    required this.current,
+    required this.onPick,
+    required this.start,
+  });
+  final FeedFilter current;
+  final ValueChanged<FeedFilter> onPick;
+  final BrowseBy start;
 
   @override
-  ConsumerState<_BrandSheet> createState() => _BrandSheetState();
+  ConsumerState<_BrowseSheet> createState() => _BrowseSheetState();
 }
 
-class _BrandSheetState extends ConsumerState<_BrandSheet> {
+class _BrowseSheetState extends ConsumerState<_BrowseSheet> {
+  late BrowseBy _by = widget.start;
   String _find = '';
 
-  void _pick(String? id) {
+  void _pick(FeedFilter to) {
     Navigator.of(context).pop();
-    widget.onPick(id);
+    widget.onPick(to);
   }
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(fitBrandsProvider);
+    final brands = ref.watch(fitBrandsProvider);
+    final now = widget.current;
+    final occasion = Occasions.byId(now.occasion)?.label;
+    final brand = now.brand == null ? null : brandLabel(brands, now.brand!);
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Text('Browse', style: AppText.display(22)),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _Switch(
+              on: _by,
+              // An older server knows no brands: nothing to pick then.
+              choices: [
+                BrowseBy.occasion,
+                if (brands.isNotEmpty) BrowseBy.brand,
+              ],
+              onPick: (b) {
+                Haptics.tick();
+                FocusScope.of(context).unfocus();
+                setState(() => _by = b);
+              },
+            ),
+          ),
+          // What's narrowing the feed now, each to take off.
+          if (occasion != null || brand != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  if (occasion != null)
+                    _Off(
+                      occasion,
+                      onTap: () => _pick((occasion: null, brand: now.brand)),
+                    ),
+                  if (brand != null)
+                    _Off(
+                      brand,
+                      onTap: () => _pick((occasion: now.occasion, brand: null)),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: Motion.dur(context, Motion.quick),
+              child: _by == BrowseBy.occasion
+                  ? _occasions(now)
+                  : _brands(brands, now),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _occasions(FeedFilter now) {
+    return GridView.builder(
+      key: const PageStorageKey('browse-occasions'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 240,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        mainAxisExtent: MediaQuery.textScalerOf(context).scale(20) + 104,
+      ),
+      itemCount: Occasions.all.length,
+      itemBuilder: (_, i) {
+        final o = Occasions.all[i];
+        return _OccasionTile(
+          occasion: o,
+          on: o.id == now.occasion,
+          onTap: () => _pick((occasion: o.id, brand: now.brand)),
+        );
+      },
+    );
+  }
+
+  Widget _brands(List<BrandOption> all, FeedFilter now) {
     final find = _find.trim().toLowerCase();
     final shown = [
       for (final b in all)
         if (find.isEmpty || b.label.toLowerCase().contains(find)) b,
     ];
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.72,
+    return SingleChildScrollView(
+      key: const PageStorageKey('browse-brands'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Fits with a brand you like', style: AppText.display(20)),
-                const SizedBox(height: 4),
-                Text(
-                  'Every fit will have something from it.',
-                  style: AppText.manrope(14, color: AppColors.muted),
+          if (all.length > 8) ...[
+            TextField(
+              onChanged: (v) => setState(() => _find = v),
+              style: AppText.manrope(15),
+              decoration: InputDecoration(
+                hintText: 'Find a brand',
+                hintStyle: AppText.manrope(15, color: AppColors.muted),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.muted,
                 ),
-                if (all.length > 8) ...[
-                  const SizedBox(height: 14),
-                  TextField(
-                    onChanged: (v) => setState(() => _find = v),
-                    style: AppText.manrope(15),
-                    decoration: InputDecoration(
-                      hintText: 'Find a brand',
-                      hintStyle: AppText.manrope(15, color: AppColors.muted),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        color: AppColors.muted,
-                      ),
-                      filled: true,
-                      fillColor: AppColors.elevated,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          16 * context.palette.roundness,
-                        ),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                filled: true,
+                fillColor: AppColors.elevated,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(
+                    16 * context.palette.roundness,
                   ),
-                ],
-              ],
+                  borderSide: BorderSide.none,
+                ),
+              ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
-              children: [
-                if (find.isEmpty)
-                  PickRow(
-                    label: 'Any brand',
-                    line: 'Mix them all',
-                    on: widget.current == null,
-                    onTap: () => _pick(null),
-                  ),
-                for (final b in shown)
-                  PickRow(
-                    label: b.label,
-                    line: b.fitCount == 1 ? '1 fit' : '${b.fitCount} fits',
-                    logo: b.logo,
-                    on: b.id == widget.current,
-                    onTap: () => _pick(b.id),
-                  ),
-                if (shown.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 28),
-                    child: Text(
-                      "Nothing called that yet. We're adding brands as we go.",
-                      style: AppText.manrope(
-                        14,
-                        color: AppColors.muted,
-                        lineHeight: 21,
-                      ),
-                    ),
-                  ),
-              ],
+            const SizedBox(height: 10),
+          ],
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 4),
+              child: Text(
+                "Nothing called that yet. We're adding brands as we go.",
+                style: AppText.manrope(
+                  14,
+                  color: AppColors.muted,
+                  lineHeight: 21,
+                ),
+              ),
+            )
+          else
+            BrandGrid(
+              brands: shown,
+              current: now.brand,
+              count: true,
+              onPick: (id) => _pick((occasion: now.occasion, brand: id)),
             ),
-          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Occasions | Brands.
+class _Switch extends StatelessWidget {
+  const _Switch({
+    required this.on,
+    required this.choices,
+    required this.onPick,
+  });
+  final BrowseBy on;
+  final List<BrowseBy> choices;
+  final ValueChanged<BrowseBy> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = 16 * context.palette.roundness;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.cream.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(r + 4),
+      ),
+      child: Row(
+        children: [
+          for (final c in choices)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: c == on,
+                label: c.label,
+                excludeSemantics: true,
+                onTap: () => onPick(c),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onPick(c),
+                  child: AnimatedContainer(
+                    duration: Motion.dur(context, Motion.quick),
+                    constraints: const BoxConstraints(minHeight: 48),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c == on ? AppColors.cream : Colors.transparent,
+                      borderRadius: BorderRadius.circular(r),
+                    ),
+                    child: Text(
+                      c.label,
+                      style: AppText.manrope(
+                        15,
+                        weight: FontWeight.w800,
+                        color: c == on ? AppColors.base : AppColors.cream,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Off extends StatelessWidget {
+  const _Off(this.label, {required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tap(
+    onTap: onTap,
+    semanticLabel: 'Stop showing only $label',
+    child: ExcludeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.manrope(14, weight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: 5),
+            const Icon(Icons.close_rounded, size: 18, color: AppColors.cream),
+            const SizedBox(width: 6),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _OccasionTile extends StatelessWidget {
+  const _OccasionTile({
+    required this.occasion,
+    required this.on,
+    required this.onTap,
+  });
+  final Occasion occasion;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final r = BorderRadius.circular(18 * p.roundness);
+    return Tap(
+      onTap: onTap,
+      semanticLabel: on
+          ? '${occasion.label}, showing now'
+          : 'Fits for ${occasion.label}',
+      child: ExcludeSemantics(
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(color: occasion.tint, borderRadius: r),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: r,
+            border: on ? Border.all(color: p.accent, width: 3) : null,
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (occasion.image != null)
+                DripImage(
+                  occasion.image!,
+                  logicalWidth: 220,
+                  alignment: const Alignment(0, -0.2),
+                  backdrop: false,
+                ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.center,
+                    colors: [Color(0xE00B0C12), Color(0x100B0C12)],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 10,
+                child: Text(
+                  occasion.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.manrope(16, weight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -216,14 +414,12 @@ class PickRow extends StatelessWidget {
   const PickRow({
     super.key,
     required this.label,
-    required this.line,
+    this.line,
     required this.on,
     required this.onTap,
-    this.logo,
   });
   final String label;
-  final String line;
-  final String? logo;
+  final String? line;
   final bool on;
   final VoidCallback onTap;
 
@@ -232,7 +428,7 @@ class PickRow extends StatelessWidget {
     final accent = accentInk(context.palette);
     return Tap(
       onTap: onTap,
-      semanticLabel: on ? '$label, showing now' : '$label. $line',
+      semanticLabel: on ? '$label, showing now' : [label, ?line].join('. '),
       scale: 0.985,
       child: ExcludeSemantics(
         child: Container(
@@ -240,27 +436,6 @@ class PickRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 9),
           child: Row(
             children: [
-              if (logo != null && logo!.isNotEmpty) ...[
-                Container(
-                  width: 40,
-                  height: 40,
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppColors.cream,
-                    borderRadius: BorderRadius.circular(
-                      12 * context.palette.roundness,
-                    ),
-                  ),
-                  child: DripImage(
-                    logo!,
-                    fit: BoxFit.contain,
-                    logicalWidth: 40,
-                    backdrop: false,
-                    instead: const SizedBox.shrink(),
-                  ),
-                ),
-                const SizedBox(width: 14),
-              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -273,10 +448,11 @@ class PickRow extends StatelessWidget {
                         color: on ? accent : AppColors.cream,
                       ),
                     ),
-                    Text(
-                      line,
-                      style: AppText.manrope(13, color: AppColors.muted),
-                    ),
+                    if (line != null)
+                      Text(
+                        line!,
+                        style: AppText.manrope(13, color: AppColors.muted),
+                      ),
                   ],
                 ),
               ),

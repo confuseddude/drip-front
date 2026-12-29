@@ -50,6 +50,9 @@ flutter:
     # Brand logos for the onboarding Labels step: Simple Icons (CC0 set,
     # simpleicons.org), viewBox cropped to the ink. Trademarks of their owners.
     - assets/brands/
+    # Shop by brand: each brand's own logo, from its own site, trimmed. They
+    # stay their owners' trademarks and only label that brand's clothes.
+    - assets/brands/logos/
     # Occasion photos (Pexels, free licence; credits in occasions.dart).
     - assets/occasions/
     # Onboarding photos (Pexels; credits in assets/onboarding/CREDITS.md).

@@ -9,6 +9,7 @@ import '../../core/theme/contrast.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/fit_stage.dart';
+import '../../core/widgets/line_icon.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/states.dart';
 import '../../core/widgets/tap.dart';
@@ -16,6 +17,7 @@ import '../../core/widgets/top_bar.dart';
 import '../../data/models/outfit.dart';
 import '../../data/models/tryon.dart';
 import '../../routing/main_shell.dart';
+import '../scroll/fit_reading.dart';
 import '../scroll/fit_words.dart';
 import '../share/share_sheet.dart';
 import '../tryon/start_tryon.dart';
@@ -44,9 +46,9 @@ class OutfitDetailScreen extends ConsumerWidget {
                 : GlassIconButton(
                     semanticLabel: 'Share',
                     onTap: () => showShareFit(context, fit),
-                    child: const Icon(
-                      Icons.ios_share_rounded,
-                      size: 21,
+                    child: const DripIcon(
+                      LineIcon.share,
+                      size: 22,
                       color: AppColors.cream,
                     ),
                   ),
@@ -125,8 +127,10 @@ class _Content extends ConsumerWidget {
                         ),
                       ),
                     ],
+                    if (FitReading.of(outfit) case final reading?)
+                      FitWhy(outfit, reading, ground: p.ground),
                     if (outfit.palette.isNotEmpty) ...[
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 18),
                       FitSwatches(outfit.palette, named: true),
                     ],
                     if (words.facts.isNotEmpty) ...[

@@ -80,7 +80,7 @@ class MyWishlist extends ConsumerWidget {
             children: [
               Expanded(child: _Audience()),
               IconAction(
-                Icons.ios_share_rounded,
+                Icons.send_outlined,
                 label: 'Send your wishlist to someone',
                 onTap: () => shareWishlist(context, ref, items),
               ),

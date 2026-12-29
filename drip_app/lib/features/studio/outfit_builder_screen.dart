@@ -248,7 +248,7 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
                   'Put it on your profile',
                   'So people can see and save it',
                 ),
-              row('share', Icons.ios_share_rounded, 'Send it to someone'),
+              row('share', Icons.send_outlined, 'Send it to someone'),
               row('rename', Icons.edit_outlined, 'Rename'),
             ],
             row(

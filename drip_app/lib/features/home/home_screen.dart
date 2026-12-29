@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,7 +9,6 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
-import '../../core/widgets/bottom_nav.dart';
 import '../../core/widgets/brand.dart';
 import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/fit_stage.dart';
@@ -19,6 +20,7 @@ import '../../core/widgets/tap.dart';
 import '../../data/mock/mock_content.dart';
 import '../../data/models/outfit.dart';
 import '../../routing/main_shell.dart';
+import '../brands/brand_logo.dart';
 import '../hints/hints.dart';
 import '../outfits/outfit_controller.dart';
 import '../session/session_controller.dart';
@@ -27,7 +29,7 @@ import 'bell_menu.dart';
 import 'creator_takeover.dart';
 import 'feed_controller.dart';
 import 'feed_filters.dart';
-import 'occasion_list.dart';
+import 'occasion_stage.dart';
 import 'occasions.dart';
 import 'piece_shelf.dart';
 import 'today_pick.dart';
@@ -119,11 +121,60 @@ void _openScroll(BuildContext context, [Outfit? fit]) {
 
 // ──────────────────────────────────────────────────────────────────── body
 
-class _HomeBody extends ConsumerWidget {
+class _HomeBody extends ConsumerStatefulWidget {
   const _HomeBody({required this.fits});
   final List<Outfit> fits;
 
-  Future<void> _refresh(WidgetRef ref) async {
+  @override
+  ConsumerState<_HomeBody> createState() => _HomeBodyState();
+}
+
+class _HomeBodyState extends ConsumerState<_HomeBody> {
+  final _scroll = ScrollController();
+
+  /// The sections that take a whole page.
+  late final _pages = [
+    for (var i = 0; i <= PieceKind.values.length; i++) GlobalKey(),
+  ];
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Scrolling that stops a little off a full page finishes the job, so the
+  /// page is seen whole. Further off than that, it's left where they put it.
+  bool _settle(ScrollEndNotification n) {
+    if (n.depth != 0) return false;
+    final view = context.findRenderObject();
+    if (view is! RenderBox || !view.hasSize) return false;
+    for (final key in _pages) {
+      final box = key.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      if (box.size.height < 100) continue;
+      final off = box.localToGlobal(Offset.zero, ancestor: view).dy;
+      if (off.abs() < 1) return false;
+      if (off.abs() > view.size.height * 0.24) continue;
+      final to = (_scroll.offset + off).clamp(
+        0.0,
+        _scroll.position.maxScrollExtent,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        _scroll.animateTo(
+          to,
+          duration: Motion.dur(context, Motion.content),
+          curve: Motion.out,
+        );
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return false;
+    }
+    return false;
+  }
+
+  Future<void> _refresh() async {
     ref
       ..invalidate(libraryProvider)
       ..invalidate(noticesProvider)
@@ -140,98 +191,109 @@ class _HomeBody extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final fits = widget.fits;
     final pick = fits.isEmpty ? null : fits.first;
     final theirs = creatorFit(fits.skip(1).toList());
     // The occasions picked in onboarding lead.
     final picked = ref.watch(onboardingProvider.select((p) => p.occasions));
     final occasions = Occasions.pickedFirst(picked);
     final mq = MediaQuery.of(context);
-    // The whole frame between the header and the navigation.
-    final frame =
-        (mq.size.height - mq.padding.top - 60 - NavMetrics.height - 24).clamp(
-          520.0,
-          980.0,
-        );
-    final wide = mq.size.width >= 700;
-
-    return RefreshIndicator(
-      color: context.palette.accent,
-      backgroundColor: AppColors.surface,
-      onRefresh: () => _refresh(ref),
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _Greeting(),
-                      if (pick == null)
-                        const _NothingYet()
-                      else
-                        TodayPick(
-                          fit: pick,
-                          onOpen: () => _openScroll(context, pick),
+    return LayoutBuilder(
+      builder: (context, room) {
+        // Everything under the header, behind the glass bar too. What's on the
+        // page keeps itself clear of the bar.
+        final frame = math.max(460.0, room.maxHeight);
+        return RefreshIndicator(
+          color: context.palette.accent,
+          backgroundColor: AppColors.surface,
+          onRefresh: _refresh,
+          child: NotificationListener<ScrollEndNotification>(
+            onNotification: _settle,
+            child: CustomScrollView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 620),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const _Greeting(),
+                            if (pick == null)
+                              const _NothingYet()
+                            else
+                              TodayPick(
+                                fit: pick,
+                                onOpen: () => _openScroll(context, pick),
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (theirs != null)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 28),
-                child: CreatorTakeover(
-                  fit: theirs,
-                  height: frame,
-                  onOpen: () => _openScroll(context, theirs),
-                ),
-              ),
-            ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 36, 16, 0),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: wide ? 680 : double.infinity,
-                  ),
-                  child: HintAnchor(
-                    id: 'home.occasions',
-                    child: OccasionList(
-                      occasions: occasions,
-                      onOpen: (o) => openFilteredScroll(context, (
-                        occasion: o.id,
-                        brand: null,
-                      )),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                if (theirs != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 28),
+                      child: CreatorTakeover(
+                        fit: theirs,
+                        height: frame - mq.padding.bottom,
+                        onOpen: () => _openScroll(context, theirs),
+                      ),
+                    ),
+                  ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 28),
+                    child: HintAnchor(
+                      id: 'home.occasions',
+                      child: OccasionStage(
+                        key: _pages[0],
+                        occasions: occasions,
+                        height: frame,
+                        onOpen: (o) => openFilteredScroll(context, (
+                          occasion: o.id,
+                          brand: null,
+                        )),
+                        onAll: () => _browse(context, BrowseBy.occasion),
+                      ),
+                    ),
+                  ),
+                ),
+                const SliverToBoxAdapter(child: _Brands()),
+                const SliverToBoxAdapter(child: SizedBox(height: 26)),
+                // Built as they come near, so their pieces load as they come near.
+                SliverList.separated(
+                  itemCount: PieceKind.values.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) => KindStage(
+                    PieceKind.values[i],
+                    key: _pages[i + 1],
+                    height: frame,
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      40,
+                      16,
+                      mq.padding.bottom + 20,
+                    ),
+                    child: const _AskTaylor(),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SliverToBoxAdapter(child: _Brands()),
-          // Built as they come near, so their pieces load as they come near.
-          SliverList.builder(
-            itemCount: PieceKind.values.length,
-            itemBuilder: (_, i) => PieceShelf(PieceKind.values[i]),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 40, 16, mq.padding.bottom + 20),
-              child: const _AskTaylor(),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -323,67 +385,60 @@ class _NothingYet extends StatelessWidget {
 
 // ────────────────────────────────────────────────────────────────── brands
 
-/// Shop by brand: the names themselves, set big. Hidden until the
-/// server knows brands with fits.
+/// Occasions and brands, all of them, from Home: picking one opens its fits.
+void _browse(BuildContext context, BrowseBy by) => showBrowse(
+  context,
+  start: by,
+  current: anyFit,
+  onPick: (f) {
+    if (f != anyFit) openFilteredScroll(context, f);
+  },
+);
+
+/// Shop by brand: their own logos. Hidden until the server knows brands with
+/// fits.
 class _Brands extends ConsumerWidget {
   const _Brands();
+
+  static const _shown = 10;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final brands = ref.watch(fitBrandsProvider);
     if (brands.isEmpty) return const SizedBox.shrink();
-    void open(String? id) {
-      if (id != null) {
-        openFilteredScroll(context, (occasion: null, brand: id));
-      }
-    }
-
+    // The ones with the most fits, logos first.
+    final top = [
+      ...brands.where((b) => hasBrandLogo(b.id)),
+      ...brands.where((b) => !hasBrandLogo(b.id)),
+    ].take(_shown).toList();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 38, 20, 0),
+      padding: const EdgeInsets.fromLTRB(16, 38, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              'Shop by brand',
-              style: AppText.display(22, lineHeight: 27),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Semantics(
+              header: true,
+              child: Text(
+                'Shop by brand',
+                style: AppText.display(22, lineHeight: 27),
+              ),
             ),
           ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 22,
-            children: [
-              for (final b in brands.take(8))
-                Tap(
-                  onTap: () => open(b.id),
-                  semanticLabel: 'Fits from ${b.label}',
-                  scale: 0.96,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ExcludeSemantics(
-                          child: Text(
-                            b.label,
-                            style: AppText.manrope(
-                              21,
-                              weight: FontWeight.w800,
-                              letterSpacing: -0.4,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+          const SizedBox(height: 14),
+          BrandGrid(
+            brands: top,
+            onPick: (id) =>
+                openFilteredScroll(context, (occasion: null, brand: id)),
           ),
+          const SizedBox(height: 4),
           TextAction(
-            brands.length > 8 ? 'All ${brands.length} brands' : 'Pick a brand',
-            padding: EdgeInsets.zero,
-            onTap: () => showBrandPicker(context, current: null, onPick: open),
+            brands.length > top.length
+                ? 'All ${brands.length} brands'
+                : 'Pick a brand',
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onTap: () => _browse(context, BrowseBy.brand),
           ),
         ],
       ),

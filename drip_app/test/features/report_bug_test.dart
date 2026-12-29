@@ -140,10 +140,10 @@ void main() {
     }
 
     final share = t.getRect(find.bySemanticsLabel('Share'));
-    final bug = t.getRect(find.byIcon(Icons.outlined_flag_rounded));
-    expect(bug.top, greaterThan(share.bottom), reason: 'below Share');
+    final bug = t.getRect(find.bySemanticsLabel('Report a bug'));
+    expect(bug.top, greaterThanOrEqualTo(share.bottom), reason: 'below Share');
 
-    await t.tap(find.byIcon(Icons.outlined_flag_rounded));
+    await t.tap(find.bySemanticsLabel('Report a bug'));
     for (var i = 0; i < 6; i++) {
       await t.pump(const Duration(milliseconds: 100));
     }

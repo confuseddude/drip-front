@@ -9,6 +9,7 @@ import 'package:drip/data/repositories/wishlist_repository.dart';
 import 'package:drip/features/home/feed_controller.dart';
 import 'package:drip/features/home/piece_shelf.dart';
 import 'package:drip/features/scroll/fashion_scroll_screen.dart';
+import 'package:drip/features/scroll/piece_scroll_screen.dart';
 import 'package:drip/features/studio/studio_controller.dart';
 import 'package:drip/routing/app_router.dart';
 import 'package:flutter/material.dart';
@@ -129,19 +130,25 @@ void main() {
     await end(t);
   });
 
-  testWidgets('a piece can be wished for from its shelf, and taken off', (
-    t,
-  ) async {
+  testWidgets('a kind of clothes fills the page; tapping it scrolls that kind '
+      'only, and a piece can be wished for there', (t) async {
     final wishlist = MockWishlistRepository();
     final c = await bootApp(
       t,
       feed: MockFeedRepository(outfits: [apiFit('one')]),
       wishlist: wishlist,
     );
-    final heart = tapNamed('to your wishlist');
-    await scrollHomeTo(t, heart);
-    expect(find.text('Tops'), findsWidgets);
-    await t.tap(heart.first);
+    await scrollHomeTo(t, find.byType(KindStage));
+    expect(find.text('Tops'), findsOneWidget);
+    final stage = t.getSize(find.byType(KindStage).first);
+    final screen = t.view.physicalSize / t.view.devicePixelRatio;
+    expect(stage.width, screen.width);
+    expect(stage.height, greaterThan(screen.height * 0.6));
+    await t.tap(tapNamed('See all tops').first, warnIfMissed: false);
+    await settle(t, 1200);
+    expect(find.byType(PieceScrollScreen), findsOneWidget);
+    expect(c.read(routerProvider).state.uri.path, '/pieces/tops');
+    await t.tap(tapNamed('to your wishlist').first);
     await settle(t, 400);
     expect(wishlist.items, hasLength(1));
     expect(c.read(wishedPiecesProvider), hasLength(1));

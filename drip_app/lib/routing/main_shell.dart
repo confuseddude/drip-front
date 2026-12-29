@@ -25,7 +25,7 @@ NavTab? navTabFor(String path) {
   if (starts('/home') || starts('/search') || starts('/tryons')) {
     return NavTab.home;
   }
-  if (starts('/scroll')) return NavTab.scroll;
+  if (starts('/scroll') || starts('/pieces')) return NavTab.scroll;
   if (starts('/studio')) return NavTab.studio;
   if (starts('/wardrobe') || starts('/outfit')) {
     return NavTab.wardrobe;
@@ -42,14 +42,17 @@ NavTab? navTabFor(String path) {
   return null;
 }
 
-/// Tab roots draw *under* the floating glass bar (so it has real content to
-/// blur). Every other shell route stops above the bar.
-bool _extendsUnderNav(String path) =>
+bool _isTabRoot(String path) =>
     path == '/home' ||
     path == '/scroll' ||
     path == '/studio' ||
     path == '/wardrobe' ||
     path == '/me';
+
+/// Tab roots and full-screen feeds draw *under* the floating glass bar (so it
+/// has real content to blur). Every other shell route stops above the bar.
+bool _extendsUnderNav(String path) =>
+    _isTabRoot(path) || path.startsWith('/pieces/');
 
 /// Hosts every screen that shows the bottom navigation bar.
 class MainShell extends ConsumerWidget {
@@ -127,7 +130,7 @@ class MainShell extends ConsumerWidget {
         children: [
           // Swipe sideways anywhere on a tab root to move to the next tab.
           _TabSwipe(
-            tab: under ? active : null,
+            tab: _isTabRoot(path) ? active : null,
             // Like Instagram: swipe right past Home to reach the camera.
             onPastStart: path == '/home'
                 ? () => context.push('/wardrobe/capture')
