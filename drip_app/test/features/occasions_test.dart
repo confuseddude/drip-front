@@ -40,7 +40,9 @@ void main() {
     );
     addTearDown(c.dispose);
 
-    final weddings = await c.read(scrollFeedProvider('wedding').future);
+    final weddings = await c.read(
+      scrollFeedProvider((occasion: 'wedding', brand: null)).future,
+    );
     expect(weddings.items, isNotEmpty);
     expect(weddings.items.every((o) => o.formality == 5), isTrue);
     expect(weddings.items.length, greaterThanOrEqualTo(8));

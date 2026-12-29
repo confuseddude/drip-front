@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/motion.dart';
@@ -10,6 +11,9 @@ import '../core/tab_direction.dart';
 import '../core/widgets/bottom_nav.dart';
 import '../features/hints/hints.dart';
 import '../features/hints/hint_overlay.dart';
+import '../features/tryon/start_tryon.dart';
+import '../features/tryon/tryon_queue.dart';
+import '../features/tryon/tryon_tray.dart';
 
 export '../core/tab_direction.dart';
 
@@ -21,6 +25,7 @@ NavTab? navTabFor(String path) {
   if (starts('/home') ||
       starts('/discover') ||
       starts('/search') ||
+      starts('/tryons') ||
       starts('/photoshoot')) {
     return NavTab.home;
   }
@@ -50,7 +55,7 @@ bool _extendsUnderNav(String path) =>
     path == '/me';
 
 /// Hosts every screen that shows the bottom navigation bar.
-class MainShell extends StatelessWidget {
+class MainShell extends ConsumerWidget {
   const MainShell({super.key, required this.child, required this.path});
 
   final Widget child;
@@ -73,10 +78,25 @@ class MainShell extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // A try-on that was waiting for the user's model and got refused: they
+    // may be anywhere, so the shell is the one to say so.
+    ref.listen(tryOnRefusedProvider, (_, refused) {
+      if (refused == null) return;
+      ref.read(tryOnRefusedProvider.notifier).set(null);
+      explainRefusal(
+        Navigator.of(context, rootNavigator: true).context,
+        ProviderScope.containerOf(context),
+        refused.$1,
+        refused.$2,
+      );
+    });
     final mq = MediaQuery.of(context);
     final keyboardOpen = mq.viewInsets.bottom > 0;
-    final extent = NavMetrics.extent(context);
+    // The gallery shows the queue itself.
+    final tray = path != '/tryons' && ref.watch(trayShownProvider);
+    final nav = NavMetrics.extent(context);
+    final extent = nav + (tray ? TryOnTray.height + 8 : 0);
     final under = _extendsUnderNav(path);
     final active = navTabFor(path);
 
@@ -122,6 +142,18 @@ class MainShell extends StatelessWidget {
             },
             child: body,
           ),
+          if (!keyboardOpen && path != '/tryons')
+            Positioned(
+              left: NavMetrics.sideMargin,
+              right: NavMetrics.sideMargin,
+              bottom: nav + 2,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: const TryOnTray(),
+                ),
+              ),
+            ),
           if (!keyboardOpen)
             Positioned(
               left: 0,

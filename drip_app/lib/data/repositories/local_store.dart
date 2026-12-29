@@ -98,6 +98,11 @@ class LocalStore {
     await _prefs.remove('studio.extras.$fitId');
   }
 
+  /// The feed's first page as last loaded (JSON), shown at once on the next
+  /// launch while the new one loads.
+  String? get lastFeed => _prefs.getString('feed.last');
+  Future<void> setLastFeed(String v) => _prefs.setString('feed.last', v);
+
   /// Ids of the just-in-time tips already shown (`hints`).
   Set<String> get hintsSeen =>
       _prefs.getStringList('hints.seen')?.toSet() ?? const {};

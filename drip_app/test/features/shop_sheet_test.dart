@@ -63,8 +63,9 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('SHOP THE LOOK'), findsOneWidget);
-    expect(find.text('VIEW ON CAPSUL ↗'), findsOneWidget);
-    expect(find.text('SHOES · NO LINK YET'), findsOneWidget);
+    expect(find.text('Shop this fit'), findsOneWidget);
+    // One can be shopped, the other says it can't.
+    expect(find.text('Shop it'), findsOneWidget);
+    expect(find.textContaining('no shop link yet'), findsOneWidget);
   });
 }

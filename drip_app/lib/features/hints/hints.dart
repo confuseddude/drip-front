@@ -104,8 +104,8 @@ const hints = [
     route: '/home',
     anchor: 'home.tools',
     text:
-        'Your tools: a guided selfie, your palette, your shop list and a '
-        '10-tap quiz that tunes your feed.',
+        'Your news and all your tools live under the bell: try-ons, Taylor, '
+        'the photo studio and more.',
   ),
   Hint(
     'nav.swipe',
@@ -123,7 +123,9 @@ const hints = [
     'scroll.rail',
     route: '/scroll',
     anchor: 'scroll.rail',
-    text: 'Something look off? The bug button sends it straight to us.',
+    text:
+        'See any fit on you: tap Try on and keep scrolling. The flag at the '
+        'bottom tells us when something looks off.',
   ),
   Hint(
     'studio.new',

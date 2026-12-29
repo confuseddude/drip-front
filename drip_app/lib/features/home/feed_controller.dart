@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/ootd.dart';
 import '../../data/models/outfit.dart';
 import '../../data/providers.dart';
+import '../../data/repositories/feed_repository.dart';
 import 'occasions.dart';
 
 /// The Fashion Scroll: ranked, not-seen [Outfit]s, a page at a time.
@@ -12,6 +15,7 @@ class FeedState {
     this.nextCursor,
     this.loadingMore = false,
     this.loadMoreFailed = false,
+    this.fromPhone = false,
   });
 
   final List<Outfit> items;
@@ -20,6 +24,9 @@ class FeedState {
   final String? nextCursor;
   final bool loadingMore;
   final bool loadMoreFailed;
+
+  /// Kept from last time; the new one is still loading.
+  final bool fromPhone;
 
   bool get hasMore => nextCursor != null;
 
@@ -33,38 +40,125 @@ class FeedState {
     nextCursor: nextCursor == null ? this.nextCursor : nextCursor(),
     loadingMore: loadingMore ?? this.loadingMore,
     loadMoreFailed: loadMoreFailed ?? this.loadMoreFailed,
+    fromPhone: fromPhone,
   );
 }
 
-/// The ranked feed, or (with an [occasion]) only the fits that suit it.
+/// What a feed is narrowed to: an occasion, a brand, both or neither.
+typedef FeedFilter = ({String? occasion, String? brand});
+
+/// Everything, ranked for the user.
+const FeedFilter anyFit = (occasion: null, brand: null);
+
+/// The ranked feed, or only the fits [filter] lets through.
 class FeedController extends AsyncNotifier<FeedState> {
-  FeedController(this.occasion);
+  FeedController(this.filter);
 
-  /// `Occasions` id, or null for the full feed.
-  final String? occasion;
+  final FeedFilter filter;
 
-  /// An occasion feed reads ahead until it has this many fits (or the end).
+  /// A narrowed feed reads ahead until it has this many fits (or the end).
   static const _wanted = 8;
 
   /// …but stops after this many pages per read, to stay quick.
   static const _maxPages = 6;
 
+  /// The fit on screen in the Scroll, which a refresh mustn't pull away.
+  String? _reading;
+
   @override
   Future<FeedState> build() async {
-    final o = Occasions.byId(occasion);
-    if (o == null) {
-      final page = await ref.watch(feedRepositoryProvider).page();
-      return FeedState(items: page.items, nextCursor: page.nextCursor);
+    final repo = ref.watch(feedRepositoryProvider);
+    if (filter != anyFit) {
+      final (items, next) = await _read(null, const {});
+      return FeedState(items: items, nextCursor: next);
     }
-    final (items, next) = await _read(o, null, const {});
-    return FeedState(items: items, nextCursor: next);
+    // The last feed is on the phone: show it at once, then bring it up to
+    // date behind it. A pull to refresh always asks the server.
+    final kept = ref.isFirstBuild ? _kept() : null;
+    if (kept != null) {
+      Future.microtask(_catchUp);
+      return kept;
+    }
+    final page = await repo.page();
+    _keep(page);
+    return FeedState(items: page.items, nextCursor: page.nextCursor);
   }
 
-  /// Reads pages from [cursor], keeping fits that suit [o]. The API filters
-  /// by occasion already, so its first page is usually enough; the check and
-  /// the read-ahead cover a feed that doesn't (the fixtures).
+  FeedState? _kept() {
+    final raw = ref.read(localStoreProvider).lastFeed;
+    if (raw == null) return null;
+    try {
+      final page = FeedPage.fromJson(
+        (jsonDecode(raw) as Map).cast<String, dynamic>(),
+      );
+      return page.items.isEmpty
+          ? null
+          : FeedState(
+              items: page.items,
+              nextCursor: page.nextCursor,
+              fromPhone: true,
+            );
+    } catch (_) {
+      return null; // Written by another version: load it again.
+    }
+  }
+
+  void _keep(FeedPage page) {
+    final raw = page.raw;
+    if (raw == null || page.items.isEmpty) return;
+    ref
+        .read(localStoreProvider)
+        .setLastFeed(
+          jsonEncode({
+            'nextCursor': raw['nextCursor'],
+            'items': [
+              for (final o in (raw['items'] as List?) ?? const [])
+                // A picture of the user is a private link that expires.
+                if (o is Map) {...o}..remove('wornImage'),
+            ],
+          }),
+        );
+  }
+
+  /// Swaps the feed kept from last time for a new one. What the user has
+  /// already swiped through stays above it.
+  Future<void> _catchUp() async {
+    try {
+      final page = await ref.read(feedRepositoryProvider).page();
+      if (!ref.mounted) return;
+      _keep(page);
+      final now = state.value?.items ?? const <Outfit>[];
+      final at = _reading == null
+          ? -1
+          : now.indexWhere((o) => o.id == _reading);
+      final above = now.sublist(0, at + 1);
+      final seen = {for (final o in above) o.id};
+      state = AsyncData(
+        FeedState(
+          items: [
+            ...above,
+            for (final o in page.items)
+              if (!seen.contains(o.id)) o,
+          ],
+          nextCursor: page.nextCursor,
+        ),
+      );
+    } catch (_) {
+      // Offline: last time's feed is better than an error.
+    }
+  }
+
+  /// The Scroll is showing [id].
+  void reading(String id) => _reading = id;
+
+  bool _suits(Outfit fit) =>
+      (Occasions.byId(filter.occasion)?.suits(fit) ?? true) &&
+      (filter.brand == null || fit.hasBrand(filter.brand!));
+
+  /// Reads pages from [cursor], keeping fits that suit the [filter]. The API
+  /// filters already, so its first page is usually enough; the check and the
+  /// read-ahead cover a feed that doesn't (an older server, the fixtures).
   Future<(List<Outfit>, String?)> _read(
-    Occasion o,
     String? cursor,
     Set<String> seen,
   ) async {
@@ -72,9 +166,13 @@ class FeedController extends AsyncNotifier<FeedState> {
     final out = <Outfit>[];
     var next = cursor;
     for (var i = 0; i < _maxPages; i++) {
-      final page = await repo.page(cursor: next, occasion: o.id);
+      final page = await repo.page(
+        cursor: next,
+        occasion: filter.occasion,
+        brand: filter.brand,
+      );
       for (final fit in page.items) {
-        if (o.suits(fit) && !seen.contains(fit.id)) out.add(fit);
+        if (_suits(fit) && !seen.contains(fit.id)) out.add(fit);
       }
       next = page.nextCursor;
       if (next == null || out.length >= _wanted) break;
@@ -86,20 +184,21 @@ class FeedController extends AsyncNotifier<FeedState> {
   Future<void> loadMore() async {
     final s = state.value;
     if (s == null || !s.hasMore || s.loadingMore) return;
+    // The kept feed's place in the server's list is long gone.
+    if (s.fromPhone) return _catchUp();
     state = AsyncData(s.copyWith(loadingMore: true, loadMoreFailed: false));
     try {
       final seen = {for (final o in s.items) o.id};
-      final o = Occasions.byId(occasion);
       final List<Outfit> fresh;
       final String? next;
-      if (o == null) {
+      if (filter == anyFit) {
         final page = await ref
             .read(feedRepositoryProvider)
             .page(cursor: s.nextCursor);
         fresh = page.items;
         next = page.nextCursor;
       } else {
-        (fresh, next) = await _read(o, s.nextCursor, seen);
+        (fresh, next) = await _read(s.nextCursor, seen);
       }
       if (!ref.mounted) return;
       state = AsyncData(
@@ -130,14 +229,14 @@ class FeedController extends AsyncNotifier<FeedState> {
   }
 }
 
-/// The Scroll's feed: `null` for everything, or an occasion id.
+/// The Scroll's feed, narrowed by a [FeedFilter] ([anyFit] for everything).
 final scrollFeedProvider =
-    AsyncNotifierProvider.family<FeedController, FeedState, String?>(
+    AsyncNotifierProvider.family<FeedController, FeedState, FeedFilter>(
       FeedController.new,
     );
 
 /// The full ranked feed (Home, the Scroll tab).
-final feedProvider = scrollFeedProvider(null);
+final feedProvider = scrollFeedProvider(anyFit);
 
 /// A fit already loaded in the feed, if it's there.
 final feedOutfitProvider = Provider.family<Outfit?, String>((ref, id) {

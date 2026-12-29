@@ -5,20 +5,30 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
+import 'drip_picture.dart';
 
 /// Resolves an image reference to an [ImageProvider]:
 /// bundled asset (`assets/...`), remote / blob URL, or a local file path
 /// (photos picked from the camera or gallery).
 ImageProvider dripImageProvider(String source) {
   if (source.startsWith('assets/')) return AssetImage(source);
-  if (kIsWeb ||
-      source.startsWith('http') ||
-      source.startsWith('blob:') ||
-      source.startsWith('data:')) {
+  if (!kIsWeb && source.startsWith('http')) return DripPicture(source);
+  if (kIsWeb || source.startsWith('blob:') || source.startsWith('data:')) {
     return NetworkImage(source);
   }
   return FileImage(File(source));
 }
+
+/// [source] decoded for a box [logicalWidth] wide, at most as sharp as the
+/// screen. Precaching with the same width warms exactly what is shown.
+ImageProvider dripImageFor(
+  BuildContext context,
+  String source,
+  double logicalWidth,
+) => ResizeImage(
+  dripImageProvider(source),
+  width: (logicalWidth * MediaQuery.devicePixelRatioOf(context)).ceil(),
+);
 
 /// Cover-fit image with a dark placeholder while decoding / on failure.
 class DripImage extends StatelessWidget {
@@ -30,6 +40,7 @@ class DripImage extends StatelessWidget {
     this.semanticLabel,
     this.logicalWidth,
     this.backdrop = true,
+    this.instead,
   });
 
   final String source;
@@ -46,17 +57,14 @@ class DripImage extends StatelessWidget {
   /// (transparent PNGs) shown on their own background.
   final bool backdrop;
 
+  /// Shown when the picture can't be had, in place of the usual message.
+  final Widget? instead;
+
   @override
   Widget build(BuildContext context) {
-    ImageProvider provider = dripImageProvider(source);
-    if (logicalWidth != null) {
-      final dpr = MediaQuery.devicePixelRatioOf(context);
-      provider = ResizeImage.resizeIfNeeded(
-        (logicalWidth! * dpr).ceil(),
-        null,
-        provider,
-      );
-    }
+    final provider = logicalWidth == null
+        ? dripImageProvider(source)
+        : dripImageFor(context, source, logicalWidth!);
     return Image(
       image: provider,
       fit: fit,
@@ -88,7 +96,7 @@ class DripImage extends StatelessWidget {
           ],
         );
       },
-      errorBuilder: (context, error, stack) => const _ImageFailed(),
+      errorBuilder: (context, error, stack) => instead ?? const _ImageFailed(),
     );
   }
 }
@@ -168,12 +176,8 @@ class _ImageFailed extends StatelessWidget {
                 if (roomy) ...[
                   const SizedBox(height: 6),
                   Text(
-                    'IMAGE UNAVAILABLE',
-                    style: AppText.mono(
-                      8,
-                      color: AppColors.muted,
-                      letterSpacing: 1.2,
-                    ),
+                    'No picture',
+                    style: AppText.manrope(11, color: AppColors.muted),
                   ),
                 ],
               ],

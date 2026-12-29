@@ -92,19 +92,19 @@ class ProductCard extends StatelessWidget {
                     Positioned(
                       left: 10,
                       bottom: 10,
-                      child: _Badge('CUTTING OUT…', color: AppColors.cyan),
+                      child: _Badge('Cutting it out', color: AppColors.cyan),
                     ),
                   ] else if (p.onSale)
                     Positioned(
                       left: 10,
                       top: 10,
-                      child: _Badge('SALE', color: AppColors.red),
+                      child: _Badge('Sale', color: AppColors.red),
                     ),
                   if (p.soldOut)
                     Positioned(
                       right: 10,
                       top: 10,
-                      child: _Badge('SOLD OUT', color: AppColors.muted),
+                      child: _Badge('Sold out', color: AppColors.muted),
                     ),
                 ],
               ),
@@ -240,8 +240,8 @@ class _ProductSheet extends ConsumerWidget {
                       budget >= OnboardingData.budgetMax || p.price! <= budget;
                   return Text(
                     fits
-                        ? 'IN YOUR BUDGET'
-                        : 'OVER YOUR ${formatPrice(budget)}',
+                        ? 'In your budget'
+                        : 'Over your ${formatPrice(budget)}',
                     style: AppText.mono(
                       9,
                       color: fits ? AppColors.cyan : AppColors.muted,
@@ -265,13 +265,14 @@ class _ProductSheet extends ConsumerWidget {
         if (p.sizes.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(
-            'SIZES  ${p.sizes.join(' · ')}',
+            'Sizes ${p.sizes.join(', ')}',
             style: AppText.mono(9, color: AppColors.muted),
           ),
         ],
         const SizedBox(height: 18),
         AppButton(
-          label: p.ready ? 'STYLE IT INTO A FIT ✦' : 'STYLE IT ONCE IT’S READY',
+          label: p.ready ? 'Style it into a fit' : "Style it once it's ready",
+          caps: false,
           height: 46,
           onPressed: p.ready && p.category != null
               ? () {
@@ -283,7 +284,8 @@ class _ProductSheet extends ConsumerWidget {
         ),
         const SizedBox(height: 10),
         AppButton(
-          label: 'SHOP AT ${store.toUpperCase()} ↗',
+          label: 'Shop at $store',
+          caps: false,
           style: AppButtonStyle.outline,
           height: 46,
           onPressed: p.buyUrl == null
@@ -326,7 +328,7 @@ Future<void> showImportLinkSheet(BuildContext context, WidgetRef ref) async {
   final url = await showDripSheet<String>(
     context,
     builder: (ctx) => SheetContent(
-      title: 'ADD A PIECE BY LINK',
+      title: 'Add a piece by link',
       subtitle: 'Paste a product link from any store. Drip cuts it out and adds it to your pieces.',
       children: [
         TextField(
@@ -348,7 +350,8 @@ Future<void> showImportLinkSheet(BuildContext context, WidgetRef ref) async {
         ),
         const SizedBox(height: 14),
         AppButton(
-          label: 'ADD PIECE',
+          label: 'Add it',
+          caps: false,
           height: 44,
           onPressed: () => Navigator.of(ctx).pop(text.text),
         ),
@@ -359,7 +362,7 @@ Future<void> showImportLinkSheet(BuildContext context, WidgetRef ref) async {
   final link = url?.trim() ?? '';
   if (link.isEmpty || !context.mounted) return;
   if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(link)) {
-    showDripToast(context, 'That doesn’t look like a link');
+    showDripToast(context, "That doesn't look like a link.");
     return;
   }
   try {
@@ -367,7 +370,7 @@ Future<void> showImportLinkSheet(BuildContext context, WidgetRef ref) async {
     if (context.mounted) {
       showDripToast(
         context,
-        p.ready ? 'Added ${p.title}' : 'Got it. Cutting it out now…',
+        p.ready ? 'Added ${p.title}' : 'Got it. Cutting it out now.',
       );
     }
   } catch (e) {
@@ -377,7 +380,7 @@ Future<void> showImportLinkSheet(BuildContext context, WidgetRef ref) async {
         context,
         e is ApiException
             ? (e.status == 422 ? e.message : e.friendly)
-            : 'Couldn’t read a product from that link',
+            : "Couldn't find a product at that link.",
       );
     }
   }

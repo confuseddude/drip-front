@@ -86,6 +86,7 @@ class TryOnJob {
     this.outputUrl,
     this.createdAt,
     this.position,
+    this.errorCode,
   });
 
   final String id;
@@ -107,9 +108,43 @@ class TryOnJob {
   /// Place in the user's own queue, 1 = next.
   final int? position;
 
+  /// Why there's no picture (`blocked`, `photo_many_people`, `busy`…).
+  final String? errorCode;
+
   bool get isFinished =>
       status != TryOnStatus.queued && status != TryOnStatus.running;
   bool get isReady => status == TryOnStatus.done && outputUrl != null;
+
+  /// Whether this is the picture [r] asks for.
+  bool isFor(TryOnRequest r) =>
+      sceneId == r.sceneId &&
+      (r.fitId != null
+          ? fitId == r.fitId
+          : r.userFitId != null
+          ? userFitId == r.userFitId
+          : r.garmentIds.isNotEmpty &&
+                garmentIds.length == r.garmentIds.length &&
+                garmentIds.toSet().containsAll(r.garmentIds));
+
+  /// The name and picture of what was asked for, until the server has them.
+  TryOnJob describedBy(TryOnRequest r) => _with(r.title, r.image);
+  TryOnJob describedLike(TryOnJob o) => _with(o.title, o.outfitImage);
+
+  TryOnJob _with(String? title, String? image) => TryOnJob(
+    id: id,
+    status: status,
+    kind: kind,
+    sceneId: sceneId,
+    fitId: fitId,
+    userFitId: userFitId,
+    garmentIds: garmentIds,
+    title: this.title ?? title,
+    outfitImage: outfitImage ?? image,
+    outputUrl: outputUrl,
+    createdAt: createdAt,
+    position: position,
+    errorCode: errorCode,
+  );
 
   factory TryOnJob.fromJson(Map<String, dynamic> json) => TryOnJob(
     id: '${json['id'] ?? json['jobId']}',
@@ -126,6 +161,7 @@ class TryOnJob {
     outputUrl: json['outputUrl'] as String?,
     createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
     position: (json['position'] as num?)?.toInt(),
+    errorCode: json['errorCode'] as String?,
   );
 }
 
@@ -158,6 +194,7 @@ class UserModel {
     this.imageUrl,
     this.views = const [],
     this.photoCount = 0,
+    this.errorCode,
   });
 
   /// `none | building | ready | failed`.
@@ -167,6 +204,9 @@ class UserModel {
   /// Front, side and back (Main Character plan).
   final List<String> views;
   final int photoCount;
+
+  /// Why the last build failed (`photo_no_person`, `busy`…).
+  final String? errorCode;
 
   bool get isReady => status == 'ready' && imageUrl != null;
   bool get isBuilding => status == 'building';
@@ -178,6 +218,7 @@ class UserModel {
       imageUrl: json['imageUrl'] as String?,
       views: [for (final v in (json['views'] as List?) ?? const []) '$v'],
       photoCount: (json['photoCount'] as num?)?.toInt() ?? 0,
+      errorCode: json['errorCode'] as String?,
     );
   }
 }

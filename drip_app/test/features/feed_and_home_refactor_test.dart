@@ -1,13 +1,10 @@
-import 'dart:async';
-import 'dart:ui' as ui;
-
 import 'package:drip/app.dart';
 import 'package:drip/core/theme/app_colors.dart';
 import 'package:drip/core/theme/app_theme.dart';
 import 'package:drip/core/theme/contrast.dart';
 import 'package:drip/core/theme/drip_skin.dart';
-import 'package:drip/core/utils/image_color.dart';
 import 'package:drip/core/widgets/drip_image.dart';
+import 'package:drip/core/widgets/fit_stage.dart';
 import 'package:drip/core/widgets/tap.dart';
 import 'package:drip/data/mock/mock_content.dart';
 import 'package:drip/data/models/outfit.dart';
@@ -25,11 +22,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fakes.dart';
 import '../test_fonts.dart';
-import '../support/home_scroll.dart';
 
 /// The feed's collapsed/expanded post, the collage framing, Home without
-/// weather (date · time · day/night) and the theme-safe Selfie Coordinator
-/// tile.
+/// a clock and the tools under the bell.
 
 Future<void> settle(WidgetTester t, [int ms = 700]) async {
   for (var i = 0; i < ms ~/ 100; i++) {
@@ -120,56 +115,52 @@ void main() {
     testWidgets('rests clean, opens in place, closes again', (t) async {
       await boot(t);
       await openScroll(t, 'o_gray');
+      final fit = MockContent.outfits.firstWhere((o) => o.id == 'o_gray');
+      final facts = find.textContaining('Drip rate 95.');
+      final words = find.bySemanticsLabel(RegExp('^${fit.title}'));
 
-      // Collapsed: identity, a one-line caption, shop the look and the
-      // rail. The score and tags wait behind "more".
-      expect(find.text('@drip'), findsOneWidget);
-      expect(find.text('Follow'), findsOneWidget);
-      expect(find.text('more'), findsOneWidget);
-      expect(find.textContaining('SHOP THE LOOK'), findsOneWidget);
-      expect(find.textContaining('✦ DRIP'), findsNothing);
-      expect(find.text('MINIMAL'), findsNothing);
+      // Collapsed: the title, the pieces and the rail. No made-up account
+      // posting Drip's own fits, and the score waits until it's asked for.
+      expect(find.text(fit.title), findsOneWidget);
+      expect(find.text('@drip'), findsNothing);
+      expect(find.text('Follow'), findsNothing);
+      expect(find.textContaining('Shop all'), findsOneWidget);
+      expect(facts, findsNothing);
+      expect(find.textContaining('✦'), findsNothing);
       expect(tapLabelled('Comments'), findsNothing);
-      for (final l in ['Like', 'Save', 'Send']) {
-        expect(tapLabelled(l), findsOneWidget, reason: '$l stays on the rail');
+      for (final l in ['Try this fit on', 'Like', 'Save', 'Share']) {
+        expect(tapLabelled(l), findsOneWidget, reason: '$l is on the rail');
       }
 
-      // Tap the caption: details open in place (still on the scroll route).
-      await t.tap(find.text('more'));
+      // Tap the words: the rest opens in place, still on the reel.
+      await t.tap(words);
       await settle(t, 500);
-      expect(find.textContaining('SHOP THE LOOK'), findsOneWidget);
-      expect(find.text('✦ DRIP 95'), findsOneWidget);
-      expect(find.text('MINIMAL'), findsOneWidget);
-      expect(find.text('less'), findsOneWidget);
+      expect(facts, findsOneWidget);
+      expect(find.textContaining('Shop all'), findsOneWidget);
       expect(find.textContaining(r'₹'), findsWidgets, reason: 'price shown');
       expect(find.byType(FashionScrollScreen), findsOneWidget);
       expect(find.byType(OutfitDetailScreen), findsNothing);
-
-      // Collapse via the caption again.
-      await t.tap(find.text('less'));
+      await t.tap(words);
       await settle(t, 500);
-      expect(find.textContaining('✦ DRIP'), findsNothing);
-      expect(find.text('more'), findsOneWidget);
+      expect(facts, findsNothing);
 
       // Open, then close by tapping the picture.
-      await t.tap(find.text('more'));
+      await t.tap(words);
       await settle(t, 500);
-      expect(find.textContaining('SHOP THE LOOK'), findsOneWidget);
       await t.tapAt(const Offset(195, 250));
       await settle(t, 500);
-      expect(find.textContaining('✦ DRIP'), findsNothing);
+      expect(facts, findsNothing);
     });
 
     testWidgets('swiping to the next fit leaves its details closed', (t) async {
       await boot(t);
       await openScroll(t, 'o_gray');
-      await t.tap(find.text('more'));
+      await t.tap(find.bySemanticsLabel(RegExp('Show more')));
       await settle(t, 500);
-      expect(find.textContaining('SHOP THE LOOK'), findsOneWidget);
+      expect(find.textContaining('Drip rate'), findsOneWidget);
       await t.fling(find.byType(PageView), const Offset(0, -500), 1800);
       await settle(t, 900);
-      expect(find.textContaining('✦ DRIP'), findsNothing);
-      expect(find.text('more'), findsOneWidget);
+      expect(find.textContaining('Drip rate'), findsNothing);
     });
 
     testWidgets('actions still work from the collapsed rail', (t) async {
@@ -183,18 +174,18 @@ void main() {
       await settle(t, 400);
       expect(container.read(fitMarksProvider).isSaved('o_gray'), isTrue);
       await settle(t, 3000);
-      await t.tap(tapLabelled('Send'));
+      await t.tap(tapLabelled('Share'));
       await settle(t, 600);
-      expect(find.text('SEND THIS FIT'), findsOneWidget);
+      expect(find.text('Send this fit'), findsOneWidget);
     });
 
     testWidgets('the shop strip opens the pieces over the feed', (t) async {
       await boot(t);
       await openScroll(t, 'o_gray');
-      await t.tap(find.textContaining('SHOP THE LOOK'));
+      await t.tap(find.textContaining('Shop all'));
       await settle(t, 900);
       // The sheet's own title, over the Scroll.
-      expect(find.text('SHOP THE LOOK'), findsOneWidget);
+      expect(find.text('Shop this fit'), findsOneWidget);
       expect(find.byType(FashionScrollScreen), findsOneWidget);
     });
   });
@@ -211,7 +202,7 @@ void main() {
 
         final screen = entry.value;
         final collage = t.getRect(collageImage);
-        final name = t.getRect(find.text('@drip'));
+        final name = t.getRect(find.text(fit.title));
         final like = t.getRect(tapLabelled('Like'));
 
         // Whole: inside the screen, below the status bar, above the identity.
@@ -228,126 +219,65 @@ void main() {
         expect(collage.width, greaterThan(screen.width * 0.5));
 
         // Opening the details shrinks it instead of covering it.
-        await t.tap(find.text('more'));
+        await t.tap(find.bySemanticsLabel(RegExp('Show more')));
         await settle(t, 600);
         final open = t.getRect(collageImage);
-        final shop = t.getRect(find.textContaining('SHOP THE LOOK'));
-        final nameOpen = t.getRect(find.text('@drip'));
+        final shop = t.getRect(find.textContaining('Shop all'));
+        final nameOpen = t.getRect(find.text(fit.title));
         expect(open.bottom, lessThanOrEqualTo(nameOpen.top));
         expect(open.bottom, lessThanOrEqualTo(shop.top));
         expect(open.right, lessThanOrEqualTo(screen.width));
       });
     }
 
-    testWidgets('the space around it takes the collage background colour', (
+    testWidgets('the stage behind it is dark on every theme, never black', (
       t,
     ) async {
-      final fit = _collage();
-      final feed = MockFeedRepository(outfits: [fit]);
-      await boot(t, feed: feed);
-      await openScroll(t, 'o_collage', decode: fit);
-      // Sampling the picture is real async work.
-      await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
-      await settle(t, 600);
-
-      final expected = await t.runAsync(() async {
-        final stream = dripImageProvider(fit.image)
-            .resolve(ImageConfiguration.empty);
-        final done = Completer<ui.Image>();
-        stream.addListener(
-          ImageStreamListener((info, _) => done.complete(info.image)),
-        );
-        return edgeColor(await done.future);
-      });
-      expect(expected, isNotNull, reason: 'the test picture has a border');
-
-      final page = t.widget<AnimatedContainer>(
-        find
-            .descendant(
-              of: find.byType(FashionScrollScreen),
-              matching: find.byType(AnimatedContainer),
-            )
-            .first,
-      );
-      expect((page.decoration! as BoxDecoration).color, expected);
-    });
-  });
-
-  group('home without weather', () {
-    testWidgets('shows date, time and night', (t) async {
-      homeClock = () => DateTime(2026, 10, 2, 2, 58); // a Friday
-      await boot(t);
-      expect(find.text('FRI · 02 OCT'), findsOneWidget);
-      expect(find.text('2:58'), findsOneWidget);
-      expect(find.text('AM'), findsOneWidget);
-      expect(find.text('NIGHT'), findsOneWidget);
-      expect(find.text('DAY'), findsNothing);
-      expect(find.textContaining('°'), findsNothing);
-      expect(find.textContaining('COLOURS OF THE DAY'), findsNothing);
-      expect(find.textContaining('Rain'), findsNothing);
-      expect(find.text('Ask Taylor'), findsOneWidget);
-    });
-
-    testWidgets('shows day in the afternoon', (t) async {
-      homeClock = () => DateTime(2026, 10, 2, 14, 5);
-      await boot(t);
-      expect(find.text('2:05'), findsOneWidget);
-      expect(find.text('PM'), findsOneWidget);
-      expect(find.text('DAY'), findsOneWidget);
-    });
-
-    testWidgets('noon and midnight read as 12', (t) async {
-      homeClock = () => DateTime(2026, 10, 2, 0, 7);
-      await boot(t);
-      expect(find.text('12:07'), findsOneWidget);
-      expect(find.text('AM'), findsOneWidget);
-    });
-
-    for (final entry in _sizes.entries) {
-      testWidgets('lays out on ${entry.key}', (t) async {
-        homeClock = () => DateTime(2026, 10, 2, 23, 59);
-        await boot(t, size: entry.value);
-        expect(find.text('NIGHT'), findsOneWidget);
-        expect(find.text('11:59'), findsOneWidget);
-      });
-    }
-  });
-
-  group('selfie coordinator tile', () {
-    testWidgets('is the entry to the guided selfie', (t) async {
-      await boot(t);
-      await scrollHomeTo(t, find.text('Selfie Coordinator'));
-      expect(find.text('Selfie Coordinator'), findsOneWidget);
-      expect(find.text('Guided selfie'), findsOneWidget);
-      await t.tap(tapLabelled('Selfie Coordinator'));
-      await settle(t, 900);
-      expect(find.byType(SelfieScreen), findsOneWidget);
-    });
-
-    testWidgets('is a block of the accent with ink that reads on it', (
-      t,
-    ) async {
-      for (final skin in [DripSkin.retroCyber, DripSkin.vaultCream]) {
-        await boot(t, skin: skin);
-        await scrollHomeTo(t, find.text('Selfie Coordinator'));
-        final box = t.widget<Container>(
-          find
-              .descendant(
-                of: tapLabelled('Selfie Coordinator'),
-                matching: find.byType(Container),
-              )
-              .first,
-        );
-        final ground = (box.decoration! as BoxDecoration).color!;
+      for (final skin in DripSkin.values) {
         final p = AppTheme.build(skin).extension<DripPalette>()!;
-        expect(ground, p.accent);
-        final label = t.widget<Text>(find.text('Selfie Coordinator'));
+        final tone = StageTone.of(p, night: true);
+        final light = tone.ground.computeLuminance();
+        expect(light, lessThan(0.05), reason: skin.label);
+        expect(light, greaterThan(0.001), reason: skin.label);
         expect(
-          contrastRatio(label.style!.color!, ground),
+          contrastRatio(tone.ink, tone.ground),
           greaterThanOrEqualTo(4.5),
           reason: skin.label,
         );
       }
+    });
+  });
+
+  group('home without a clock', () {
+    testWidgets('greets, and says nothing about the date or the weather', (
+      t,
+    ) async {
+      homeClock = () => DateTime(2026, 10, 2, 2, 58); // a Friday
+      await boot(t);
+      expect(find.textContaining('OCT'), findsNothing);
+      expect(find.text('2:58'), findsNothing);
+      for (final gone in ['AM', 'PM', 'NIGHT', 'DAY']) {
+        expect(find.text(gone), findsNothing);
+      }
+      expect(find.textContaining('°'), findsNothing);
+      expect(find.text("Today's pick"), findsOneWidget);
+    });
+
+    for (final entry in _sizes.entries) {
+      testWidgets('lays out on ${entry.key}', (t) async {
+        await boot(t, size: entry.value);
+        expect(find.text("Today's pick"), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the selfie coordinator opens from under the bell', (t) async {
+      await boot(t);
+      await t.tap(find.bySemanticsLabel(RegExp('Notifications and tools')));
+      await settle(t);
+      await t.tap(find.text('Selfie coordinator'));
+      await settle(t, 900);
+      expect(find.byType(SelfieScreen), findsOneWidget);
     });
   });
 

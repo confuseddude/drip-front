@@ -1,5 +1,6 @@
-import 'dart:ui' as ui;
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,29 +10,32 @@ import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/contrast.dart';
 import '../../core/utils/format.dart';
-import '../../core/utils/image_color.dart';
 import '../../core/widgets/drip_image.dart';
-import '../../core/widgets/fit_hero.dart';
+import '../../core/widgets/fit_stage.dart';
 import '../../core/widgets/like_burst.dart';
-import '../../core/widgets/overlays.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/slide_up_sheet.dart';
 import '../../core/widgets/states.dart';
 import '../../core/widgets/tap.dart';
 import '../../data/models/outfit.dart';
+import '../../data/models/tryon.dart';
+import '../hints/hints.dart';
 import '../home/feed_controller.dart';
+import '../home/feed_filters.dart';
 import '../home/occasions.dart';
 import '../outfits/fit_actions.dart';
 import '../outfits/outfit_controller.dart';
 import '../outfits/shop_sheet.dart';
 import '../report/report_bug_sheet.dart';
 import '../share/share_sheet.dart';
-import '../../core/widgets/image_tint.dart';
+import '../tryon/start_tryon.dart';
+import '../tryon/tryon_queue.dart';
 import 'fit_pieces_sheet.dart';
+import 'fit_words.dart';
 import 'reel_physics.dart';
 import 'shop_the_look.dart';
-import '../hints/hints.dart';
 
 /// The Fashion Scroll: full-screen, one fit at a time, snapping vertically.
 ///
@@ -42,10 +46,15 @@ import '../hints/hints.dart';
 ///
 /// Only the visible page is built (`PageView.builder`), the next images are
 /// pre-cached, and everything laid over the photo is either a gradient or a
-/// small glass element, so the photograph stays the hero. A post's details
-/// stay folded away until its caption is tapped.
+/// small glass element. The room is dark and quiet, so the clothes are the
+/// brightest thing on screen.
 class FashionScrollScreen extends ConsumerStatefulWidget {
-  const FashionScrollScreen({super.key, this.startId, this.occasion});
+  const FashionScrollScreen({
+    super.key,
+    this.startId,
+    this.occasion,
+    this.brand,
+  });
 
   /// Fit to open on (from Home). Null starts at the top of the feed.
   final String? startId;
@@ -53,6 +62,9 @@ class FashionScrollScreen extends ConsumerStatefulWidget {
   /// Only fits that suit this occasion (an `Occasions` id), from Home's
   /// occasion cards. Null is the full feed.
   final String? occasion;
+
+  /// Only fits from this brand (a brand id from `/meta`). Null is every brand.
+  final String? brand;
 
   @override
   ConsumerState<FashionScrollScreen> createState() =>
@@ -67,10 +79,16 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
   static const _prefetch = 3;
 
   /// The feed this Scroll reads: the full one, or an occasion's.
-  late final _feedProvider = scrollFeedProvider(widget.occasion);
+  late final FeedFilter _filter = (
+    occasion: widget.occasion,
+    brand: widget.brand,
+  );
+  late final _feedProvider = scrollFeedProvider(_filter);
 
   PageController? _pc;
-  int _page = 0;
+
+  /// The card on screen. A page turn moves this, not the whole screen.
+  final _page = ValueNotifier(0);
 
   /// Where the next swipe is measured from (see [ReelPhysics]).
   final _paging = ReelPaging();
@@ -85,6 +103,7 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
   void dispose() {
     _reportView();
     _pc?.dispose();
+    _page.dispose();
     super.dispose();
   }
 
@@ -95,16 +114,23 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
         : items
               .indexWhere((o) => o.id == widget.startId)
               .clamp(0, items.length);
-    _page = start;
+    _page.value = start;
     _paging.page = start;
-    return _pc = PageController(initialPage: _page);
+    return _pc = PageController(initialPage: start);
   }
 
+  /// The next two pictures, decoded at the size they'll be shown.
   void _precache(List<Outfit> items, int i) {
+    final width = _pictureWidth(MediaQuery.sizeOf(context));
     for (final j in [i + 1, i + 2]) {
-      if (j < items.length && items[j].image.isNotEmpty) {
-        precacheImage(dripImageProvider(items[j].image), context);
-      }
+      if (j >= items.length) break;
+      final source = FitPicture.source(items[j]);
+      if (source.isEmpty) continue;
+      precacheImage(
+        dripImageFor(context, source, width),
+        context,
+        onError: (_, _) {},
+      );
     }
   }
 
@@ -115,6 +141,7 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
     _reportView();
     _feed = ref.read(_feedProvider.notifier);
     _viewingId = id;
+    if (id != null) _feed?.reading(id);
     _viewing
       ..reset()
       ..start();
@@ -133,7 +160,7 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
   }
 
   void _onPage(FeedState feed, int i) {
-    setState(() => _page = i);
+    _page.value = i;
     _precache(feed.items, i);
     _startViewing(feed.items, i);
     if (i >= feed.items.length - _prefetch) {
@@ -149,12 +176,11 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
     }
   }
 
-  /// Opens the Scroll on [id]'s fits (all fits when null), in place of this
-  /// one.
-  void _openOccasion(String? id) {
-    if (id == widget.occasion) return;
+  /// Opens the Scroll on [filter]'s fits, in place of this one.
+  void _openFilter(FeedFilter filter) {
+    if (filter == _filter) return;
     Haptics.tick();
-    final to = id == null ? '/scroll' : '/scroll?occasion=$id';
+    final to = scrollPath(filter: filter);
     if (context.canPop()) {
       context.pushReplacement(to);
     } else {
@@ -165,12 +191,60 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
   void _pickOccasion() => showOccasionPicker(
     context,
     current: widget.occasion,
-    onPick: _openOccasion,
+    onPick: (id) => _openFilter((occasion: id, brand: widget.brand)),
+  );
+
+  void _pickBrand() => showBrandPicker(
+    context,
+    current: widget.brand,
+    onPick: (id) => _openFilter((occasion: widget.occasion, brand: id)),
   );
 
   void _toTop() {
     Haptics.tick();
     _pc?.animateToPage(0, duration: Motion.page, curve: Motion.out);
+  }
+
+  Widget _chrome() => Positioned(
+    top: 0,
+    left: 0,
+    right: 0,
+    child: _TopChrome(
+      onBack: context.canPop() ? _back : null,
+      filter: _filter,
+      onOccasion: _pickOccasion,
+      onBrand: _pickBrand,
+    ),
+  );
+
+  /// Nothing suits both: say which, and widen by the narrower half first.
+  Widget _nothing() {
+    final occasion = Occasions.byId(widget.occasion)?.label;
+    final brand = widget.brand == null
+        ? null
+        : brandLabel(ref.read(fitBrandsProvider), widget.brand!);
+    if (occasion == null && brand == null) {
+      return EmptyState(
+        title: 'New fits are on their way',
+        message: "You've seen everything we have for you. Check back soon.",
+        actionLabel: 'Check again',
+        onAction: () => ref.invalidate(_feedProvider),
+      );
+    }
+    final both = occasion != null && brand != null;
+    return EmptyState(
+      title: both
+          ? 'No $brand for ${occasion.toLowerCase()} yet'
+          : brand != null
+          ? 'No $brand fits yet'
+          : 'Nothing for ${occasion!.toLowerCase()} yet',
+      message: both
+          ? 'Try every brand for it, or go back to the full feed.'
+          : 'We add fits all the time. The full feed has plenty.',
+      actionLabel: both ? 'Any brand' : 'Show me everything',
+      onAction: () =>
+          _openFilter(both ? (occasion: widget.occasion, brand: null) : anyFit),
+    );
   }
 
   @override
@@ -182,110 +256,88 @@ class _FashionScrollScreenState extends ConsumerState<FashionScrollScreen> {
         // Reached via the tab (no Home underneath): back goes Home, not out.
         if (!didPop) context.go('/home');
       },
-      child: feed.when(
-        loading: () => const _ReelSkeleton(),
-        error: (e, _) =>
-            ErrorState.from(e, onRetry: () => ref.invalidate(_feedProvider)),
-        data: (state) {
-          final items = state.items;
-          final occasion = Occasions.byId(widget.occasion);
-          if (items.isEmpty && occasion != null) {
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+          systemNavigationBarColor: Color(0xFF0E1018),
+          systemNavigationBarIconBrightness: Brightness.light,
+        ),
+        child: feed.when(
+          loading: () => Stack(
+            fit: StackFit.expand,
+            children: [const _ReelSkeleton(), _chrome()],
+          ),
+          error: (e, _) =>
+              ErrorState.from(e, onRetry: () => ref.invalidate(_feedProvider)),
+          data: (state) {
+            final items = state.items;
+            if (items.isEmpty) {
+              return Stack(
+                fit: StackFit.expand,
+                children: [_nothing(), _chrome()],
+              );
+            }
+            final pc = _controllerFor(items);
+            if (_viewingId == null && _page.value < items.length) {
+              _startViewing(items, _page.value);
+              _precache(items, _page.value);
+            }
             return Stack(
               fit: StackFit.expand,
               children: [
-                EmptyState(
-                  title: 'NOTHING FOR ${occasion.label.toUpperCase()} YET',
-                  message:
-                      'No fits in the catalogue suit this one yet. More '
-                      'land every day.',
-                  actionLabel: 'BROWSE EVERYTHING',
-                  onAction: () => _openOccasion(null),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: _TopChrome(
-                    onBack: context.canPop() ? _back : null,
-                    label: occasion.label,
-                    onPick: _pickOccasion,
+                NotificationListener<ScrollEndNotification>(
+                  onNotification: (n) {
+                    if (n.depth == 0) _paging.settle(n.metrics);
+                    return false;
+                  },
+                  child: PageView.builder(
+                    controller: pc,
+                    scrollDirection: Axis.vertical,
+                    // One swipe, one fit: ReelPhysics does the snapping.
+                    pageSnapping: false,
+                    physics: ReelPhysics(
+                      _paging,
+                      parent: const ClampingScrollPhysics(),
+                    ),
+                    // The fit after this one is built (and its picture
+                    // decoded) before the swipe, so it slides in ready.
+                    allowImplicitScrolling: true,
+                    itemCount: items.length + 1,
+                    onPageChanged: (i) => _onPage(state, i),
+                    itemBuilder: (context, i) => i < items.length
+                        ? _Depth(
+                            controller: pc,
+                            index: i,
+                            child: _ReelPage(
+                              key: ValueKey(items[i].id),
+                              outfit: items[i],
+                              index: i,
+                              page: _page,
+                            ),
+                          )
+                        : _FeedTail(
+                            state: state,
+                            onRetry: () =>
+                                ref.read(_feedProvider.notifier).loadMore(),
+                            onTop: _toTop,
+                          ),
                   ),
                 ),
+                _chrome(),
               ],
             );
-          }
-          if (items.isEmpty) {
-            return EmptyState(
-              title: 'FRESH FITS INCOMING',
-              message:
-                  "Drip's catalogue is still being stocked. New fits land "
-                  "here as soon as they're ready.",
-              actionLabel: 'CHECK AGAIN',
-              onAction: () => ref.invalidate(_feedProvider),
-            );
-          }
-          final pc = _controllerFor(items);
-          if (_viewingId == null && _page < items.length) {
-            _startViewing(items, _page);
-            _precache(items, _page);
-          }
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              NotificationListener<ScrollEndNotification>(
-                onNotification: (n) {
-                  if (n.depth == 0) _paging.settle(n.metrics);
-                  return false;
-                },
-                child: PageView.builder(
-                  controller: pc,
-                  scrollDirection: Axis.vertical,
-                  // One swipe, one fit: ReelPhysics does the snapping.
-                  pageSnapping: false,
-                  physics: ReelPhysics(
-                    _paging,
-                    parent: const ClampingScrollPhysics(),
-                  ),
-                  // The fit after this one is built (and its picture decoded)
-                  // before the swipe, so it slides in ready.
-                  allowImplicitScrolling: true,
-                  itemCount: items.length + 1,
-                  onPageChanged: (i) => _onPage(state, i),
-                  itemBuilder: (context, i) => i < items.length
-                      ? _Depth(
-                          controller: pc,
-                          index: i,
-                          child: _ReelPage(
-                            key: ValueKey(items[i].id),
-                            outfit: items[i],
-                            active: i == _page,
-                          ),
-                        )
-                      : _FeedTail(
-                          state: state,
-                          onRetry: () =>
-                              ref.read(_feedProvider.notifier).loadMore(),
-                          onTop: _toTop,
-                        ),
-                ),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: _TopChrome(
-                  onBack: context.canPop() ? _back : null,
-                  label: occasion?.label,
-                  onPick: _pickOccasion,
-                ),
-              ),
-            ],
-          );
-        },
+          },
+        ),
       ),
     );
   }
 }
+
+/// How wide a flat-lay gets on the Scroll's stage: what it's decoded for.
+double _pictureWidth(Size screen) =>
+    math.min(math.min(screen.width, 720) - 24, screen.height * 0.36);
 
 /// The page after the last fit: loading the next page, a retry, or the end.
 class _FeedTail extends StatelessWidget {
@@ -307,9 +359,9 @@ class _FeedTail extends StatelessWidget {
       return ErrorState(message: "Couldn't load more fits.", onRetry: onRetry);
     }
     return EmptyState(
-      title: "YOU'RE ALL CAUGHT UP",
-      message: "That's every fresh fit for now. More drop soon.",
-      actionLabel: 'BACK TO THE TOP',
+      title: "That's all of them",
+      message: "You've seen every fit in here. New ones land soon.",
+      actionLabel: 'Back to the top',
       onAction: onTop,
     );
   }
@@ -317,71 +369,132 @@ class _FeedTail extends StatelessWidget {
 
 // ────────────────────────────────────────────────────────────────── chrome
 
-/// The Scroll's top bar: back (when there's somewhere to go back to) and the
-/// occasion being browsed, as a pill that opens the occasion picker.
+/// The Scroll's top bar: back (when there's somewhere to go back to), then
+/// what's being browsed: an occasion and a brand, each a pill that opens its
+/// picker. They combine.
 ///
 /// Solid tinted surfaces, never live blur: a blur here would be redrawn every
 /// frame of every swipe underneath it, the main cause of jank on mid-range
 /// Android phones.
-class _TopChrome extends StatelessWidget {
-  const _TopChrome({required this.onBack, required this.onPick, this.label});
+class _TopChrome extends ConsumerWidget {
+  const _TopChrome({
+    required this.onBack,
+    required this.filter,
+    required this.onOccasion,
+    required this.onBrand,
+  });
 
   final VoidCallback? onBack;
-  final VoidCallback onPick;
-
-  /// The occasion being browsed; null is every fit.
-  final String? label;
+  final FeedFilter filter;
+  final VoidCallback onOccasion;
+  final VoidCallback onBrand;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final brands = ref.watch(fitBrandsProvider);
+    final occasion = Occasions.byId(filter.occasion)?.label;
+    final brand = filter.brand == null
+        ? null
+        : brandLabel(brands, filter.brand!);
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 16, 0),
-        child: Row(
-          children: [
-            if (onBack != null) ...[
-              Tap(
-                onTap: onBack,
-                scale: 0.92,
-                semanticLabel: 'Back',
-                child: const _Scrim(
-                  width: 44,
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 17,
-                    color: AppColors.cream,
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.35,
+          child: Row(
+            children: [
+              if (onBack != null) ...[
+                Tap(
+                  onTap: onBack,
+                  scale: 0.92,
+                  semanticLabel: 'Back',
+                  child: const _Scrim(
+                    width: 48,
+                    child: Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 17,
+                      color: AppColors.cream,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: _FilterPill(
+                  label: occasion ?? 'Any occasion',
+                  on: occasion != null,
+                  semantic:
+                      '${occasion == null ? 'Any occasion' : 'Fits for '
+                                '$occasion'}. Change the occasion',
+                  onTap: onOccasion,
+                ),
+              ),
+              // An older server knows no brands: nothing to pick then.
+              if (brands.isNotEmpty || brand != null) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: _FilterPill(
+                    label: brand ?? 'Any brand',
+                    on: brand != null,
+                    semantic:
+                        '${brand == null ? 'Any brand' : 'Fits from $brand'}. '
+                        'Change the brand',
+                    onTap: onBrand,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One half of the filter: cream when it's narrowing the feed.
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.on,
+    required this.semantic,
+    required this.onTap,
+  });
+  final String label;
+  final bool on;
+  final String semantic;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = on ? AppColors.base : AppColors.cream;
+    return Tap(
+      onTap: onTap,
+      scale: 0.96,
+      semanticLabel: semantic,
+      child: ExcludeSemantics(
+        child: _Scrim(
+          on: on,
+          padding: const EdgeInsets.fromLTRB(16, 0, 10, 0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.manrope(
+                    14,
+                    weight: FontWeight.w700,
+                    color: ink,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
+              Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: ink),
             ],
-            Tap(
-              onTap: onPick,
-              scale: 0.96,
-              semanticLabel:
-                  '${label == null ? 'All occasions' : 'Fits for $label'}. '
-                  'Change the occasion',
-              child: _Scrim(
-                padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label ?? 'All occasions',
-                      style: AppText.manrope(13, weight: FontWeight.w700),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: AppColors.cream,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -391,86 +504,31 @@ class _TopChrome extends StatelessWidget {
 /// A dark, see-through pill that reads on any picture (pale flat-lays too)
 /// without blurring what's under it.
 class _Scrim extends StatelessWidget {
-  const _Scrim({required this.child, this.width, this.padding});
+  const _Scrim({
+    required this.child,
+    this.width,
+    this.padding,
+    this.on = false,
+  });
   final Widget child;
   final double? width;
   final EdgeInsetsGeometry? padding;
+  final bool on;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: width,
-      height: 44,
+      height: 48,
       padding: padding,
-      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppColors.base.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        color: on ? AppColors.cream : AppColors.base.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(24 * context.palette.roundness),
       ),
-      child: child,
+      // As wide as its words, not as the row.
+      child: Center(widthFactor: width == null ? 1 : null, child: child),
     );
   }
-}
-
-/// Every occasion, to switch the Scroll to; [current] is ticked.
-void showOccasionPicker(
-  BuildContext context, {
-  required String? current,
-  required ValueChanged<String?> onPick,
-}) {
-  final accent = context.palette.accent;
-  Widget row(BuildContext ctx, String? id, String label, String line) {
-    final on = id == current;
-    return Tap(
-      onTap: () {
-        Navigator.of(ctx).pop();
-        onPick(id);
-      },
-      semanticLabel: on ? '$label, showing now' : label,
-      scale: 0.98,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: AppText.manrope(
-                      15,
-                      weight: FontWeight.w700,
-                      color: on ? accent : AppColors.cream,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    line,
-                    style: AppText.manrope(12, color: AppColors.muted),
-                  ),
-                ],
-              ),
-            ),
-            if (on) Icon(Icons.check_rounded, size: 20, color: accent),
-          ],
-        ),
-      ),
-    );
-  }
-
-  showDripSheet<void>(
-    context,
-    builder: (ctx) => SheetContent(
-      title: 'FITS FOR',
-      children: [
-        row(ctx, null, 'All occasions', 'Everything, ranked for you'),
-        for (final o in Occasions.all) row(ctx, o.id, o.label, o.line),
-      ],
-    ),
-  );
 }
 
 /// Depth on the way out: the fit you swipe away sinks back a little and
@@ -525,20 +583,26 @@ class _Depth extends StatelessWidget {
 
 // ──────────────────────────────────────────────────────────────────── page
 
-/// One fit, full screen. The picture is the hero: at rest only who posted it,
-/// a one-line caption and a slim rail of actions sit on top. Tapping the
-/// caption opens the details (tags, shop the look, price, score) in place, the
-/// way Instagram opens a long caption; tapping the picture or swiping to the
-/// next fit closes them again.
+/// One fit, full screen, on the theme's own dark cloth. The picture is the
+/// hero: under it the name, a line or two in the fit's own colours, and what
+/// it costs. Beside it, try on, like, save and share.
 ///
-/// A collage is a flat-lay, so it is shown whole inside the space the chrome
-/// leaves (never cropped, never under the rail or the info), and the space
-/// around it takes the collage's own background colour. An on-body photo stays
-/// full-bleed with the chrome over a soft scrim.
+/// A flat-lay is shown whole in the space the chrome leaves (never cropped,
+/// never under the info). An on-body photo stays full-bleed with the chrome
+/// over a soft scrim. Once the user has tried it on, the picture turns over
+/// to show them wearing it.
 class _ReelPage extends ConsumerStatefulWidget {
-  const _ReelPage({super.key, required this.outfit, required this.active});
+  const _ReelPage({
+    super.key,
+    required this.outfit,
+    required this.index,
+    required this.page,
+  });
   final Outfit outfit;
-  final bool active;
+  final int index;
+
+  /// The page on screen.
+  final ValueListenable<int> page;
 
   @override
   ConsumerState<_ReelPage> createState() => _ReelPageState();
@@ -548,25 +612,47 @@ class _ReelPageState extends ConsumerState<_ReelPage> {
   int _burst = 0;
   bool _expanded = false;
 
+  /// Turned over, to the user wearing it.
+  bool _worn = false;
+
   /// Shop the look: the sheet is open on this spot's piece.
   int? _shopAt;
   late List<ShopSpot> _spots = shopSpots(widget.outfit);
 
-  /// The collage's background colour, once its picture has decoded.
-  Color? _bg;
+  bool get _active => widget.page.value == widget.index;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.page.addListener(_turned);
+  }
+
+  /// Leaving a card closes what was open on it.
+  void _turned() {
+    if (_active || (!_expanded && _shopAt == null)) return;
+    setState(() {
+      _expanded = false;
+      _shopAt = null;
+    });
+  }
 
   @override
   void didUpdateWidget(_ReelPage old) {
     super.didUpdateWidget(old);
-    // Leaving a card closes its details.
-    if (old.active && !widget.active) {
-      _expanded = false;
-      _shopAt = null;
+    if (!identical(old.page, widget.page)) {
+      old.page.removeListener(_turned);
+      widget.page.addListener(_turned);
     }
     if (!identical(old.outfit, widget.outfit)) {
       _spots = shopSpots(widget.outfit);
       _shopAt = null;
     }
+  }
+
+  @override
+  void dispose() {
+    widget.page.removeListener(_turned);
+    super.dispose();
   }
 
   void _openShop(int i) {
@@ -608,329 +694,263 @@ class _ReelPageState extends ConsumerState<_ReelPage> {
     setState(() => _expanded = !_expanded);
   }
 
+  void _flip() {
+    Haptics.commit();
+    setState(() => _worn = !_worn);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final outfit = widget.outfit;
-    final collage = outfit.isCollage;
+    final fit = widget.outfit;
+    final screen = MediaQuery.sizeOf(context);
     final pad = MediaQuery.paddingOf(context);
-    // Clear of the status bar / cutout and the top bar. `pad.bottom` already
-    // includes the floating nav's height (the shell adds it).
-    final top = pad.top + 58.0;
-    final fade = Motion.dur(context, Motion.content);
-    // A collage's empty space is painted in the collage's own background, so
-    // the flat-lay reads as filling the screen. Text over a pale one flips to
-    // dark ink.
-    final bg = _bg ?? AppColors.base;
-    final light = collage && bg.computeLuminance() > 0.45;
+    // Clear of the status bar and the top bar. `pad.bottom` already includes
+    // the floating nav's height (the shell adds it).
+    final top = pad.top + 60.0;
+    final tone = StageTone.of(context.palette, tint: fit.tint, night: true);
+    final worn =
+        fit.wornImage ??
+        ref.watch(
+          tryOnQueueProvider.select((q) => q.value?.wearing(fit.id)?.outputUrl),
+        );
+    // It arrived while they were looking at it: turn it over for them.
+    ref.listen(tryOnQueueProvider.select((q) => q.value?.wearing(fit.id)?.id), (
+      was,
+      now,
+    ) {
+      if (was == null && now != null && _active && !_worn) _flip();
+    });
+    final showWorn = _worn && worn != null;
+    final photo = !fit.isCollage;
+    final width = _pictureWidth(screen);
+
+    final picture = _Turning(
+      over: showWorn,
+      front: photo
+          ? DripImage(fit.image, alignment: Alignment.topCenter)
+          : FitPicture(fit, logicalWidth: width, semanticLabel: fit.title),
+      back: worn == null
+          ? null
+          : _Worn(image: worn, title: fit.title, full: photo),
+    );
 
     return SlideUpSheet(
       sheet: _shopSheet(),
       onClose: _closeShop,
       heightFactor: 0.6,
       bottomInset: pad.bottom,
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: light
-            ? const SystemUiOverlayStyle(
-                statusBarColor: Colors.transparent,
-                statusBarIconBrightness: Brightness.dark,
-                statusBarBrightness: Brightness.light,
-                systemNavigationBarColor: Colors.transparent,
-                systemNavigationBarIconBrightness: Brightness.dark,
-              )
-            : const SystemUiOverlayStyle(
-                statusBarColor: Colors.transparent,
-                statusBarIconBrightness: Brightness.light,
-                statusBarBrightness: Brightness.dark,
-                systemNavigationBarColor: Color(0xFF0E1018),
-                systemNavigationBarIconBrightness: Brightness.light,
-              ),
-        child: GestureDetector(
-          onDoubleTap: _doubleTapLike,
-          // Tapping the picture closes open details (and costs nothing otherwise).
-          onTap: _expanded ? _toggle : null,
-          behavior: HitTestBehavior.opaque,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (collage)
-                AnimatedContainer(
-                  duration: Motion.dur(context, Motion.content),
-                  color: bg,
-                )
-              else ...[
-                FitHero(
-                  ootdId: outfit.id,
-                  radius: 28,
-                  child: SizedBox.expand(
-                    child: ColoredBox(
-                      color: AppColors.base,
-                      child: DripImage(
-                        outfit.image,
-                        alignment: Alignment.topCenter,
-                      ),
-                    ),
-                  ),
-                ),
-                // Top scrim keeps the chrome legible on bright photos.
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 150,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0x99000000), Color(0x00000000)],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                // Bottom scrim: just enough for the identity line at rest ...
-                const Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  height: 230,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [Color(0xE60E1018), Color(0x000E1018)],
-                          stops: [0.1, 1],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                // ... and a deeper one while the details are open.
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  height: MediaQuery.sizeOf(context).height * 0.6,
-                  child: IgnorePointer(
-                    child: AnimatedOpacity(
-                      opacity: _expanded ? 1 : 0,
-                      duration: fade,
-                      curve: Motion.out,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                            colors: [Color(0xF50E1018), Color(0x000E1018)],
-                            stops: [0.35, 1],
+      child: StageGround(
+        tone: tone,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (photo) ...[
+              picture,
+              _Shade(height: 150, colour: tone.ground, down: true),
+              _Shade(height: screen.height * 0.5, colour: tone.ground),
+            ],
+            Column(
+              children: [
+                SizedBox(height: top),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      // Double-tap to like covers the picture only. Over the
+                      // rail it made every button wait for a second tap, and
+                      // quick taps on Share liked the fit instead.
+                      Positioned.fill(
+                        child: HintAnchor(
+                          id: 'scroll.stage',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onDoubleTap: _doubleTapLike,
+                            onTap: _expanded ? _toggle : null,
+                            child: photo
+                                ? const SizedBox.expand()
+                                : Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      4,
+                                      12,
+                                      10,
+                                    ),
+                                    child: _Shoppable(
+                                      fit: fit,
+                                      width: width,
+                                      spots: showWorn ? const [] : _spots,
+                                      onOpen: _expanded ? null : _openShop,
+                                      child: picture,
+                                    ),
+                                  ),
                           ),
                         ),
                       ),
-                    ),
+                      Positioned(
+                        right: 4,
+                        bottom: 6,
+                        top: 0,
+                        child: Align(
+                          alignment: Alignment.bottomRight,
+                          // Smaller rather than overflowing on a short screen.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.bottomRight,
+                            child: IgnorePointer(
+                              ignoring: _expanded,
+                              child: AnimatedOpacity(
+                                opacity: _expanded ? 0 : 1,
+                                duration: Motion.dur(context, Motion.quick),
+                                child: HintAnchor(
+                                  id: 'scroll.rail',
+                                  child: _ActionRail(
+                                    outfit: fit,
+                                    tryOn: _TryOnButton(
+                                      outfit: fit,
+                                      canFlip: worn != null,
+                                      flipped: showWorn,
+                                      onFlip: _flip,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                _InfoPanel(
+                  outfit: fit,
+                  ground: tone.ground,
+                  expanded: _expanded,
+                  onToggle: _toggle,
+                  bottom: pad.bottom,
+                ),
               ],
-              Column(
-                children: [
-                  SizedBox(height: top),
-                  Expanded(
-                    child: HintAnchor(
-                      id: 'scroll.stage',
-                      child: _Stage(
-                        outfit: outfit,
-                        expanded: _expanded,
-                        ink: light ? AppColors.base : AppColors.cream,
-                        shop: ShopTheLook(
-                          spots: _spots,
-                          onOpen: _expanded ? null : _openShop,
-                          child: const SizedBox.shrink(),
-                        ),
-                        onBackground: (c) {
-                          if (mounted && c != _bg) setState(() => _bg = c);
-                        },
-                      ),
-                    ),
-                  ),
-                  _InfoPanel(
-                    outfit: outfit,
-                    expanded: _expanded,
-                    onToggle: _toggle,
-                    bottom: pad.bottom,
-                    ink: light ? AppColors.base : AppColors.cream,
-                  ),
-                ],
-              ),
-              Center(child: LikeBurst(trigger: _burst, size: 110)),
-            ],
-          ),
+            ),
+            Center(child: LikeBurst(trigger: _burst, size: 110)),
+          ],
         ),
       ),
     );
   }
 }
 
-// ──────────────────────────────────────────────────────────────────── stage
-
-/// Everything between the top chrome and the info panel: the whole collage
-/// (collages only) and the action rail on top. It is whatever room the panel leaves,
-/// so opening the details shrinks the collage instead of covering it.
-class _Stage extends StatelessWidget {
-  const _Stage({
-    required this.outfit,
-    required this.expanded,
-    required this.ink,
-    required this.shop,
-    required this.onBackground,
-  });
-  final Outfit outfit;
-  final bool expanded;
-
-  /// The rail's colour: cream, or dark ink over a pale flat-lay.
-  final Color ink;
-
-  /// Shop-the-look settings; the collage wraps itself in a copy of it.
-  final ShopTheLook shop;
-  final ValueChanged<Color> onBackground;
+/// Keeps words legible over a photo, in the page's own dark.
+class _Shade extends StatelessWidget {
+  const _Shade({required this.height, required this.colour, this.down = false});
+  final double height;
+  final Color colour;
+  final bool down;
 
   @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // Full width: collages (layout v3, 1080 × 1800) keep the lower-right
-        // corner empty for the rail, which floats over it.
-        if (outfit.isCollage)
-          Positioned.fill(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-              child: _FittedCollage(
-                outfit: outfit,
-                shop: shop,
-                onBackground: onBackground,
-              ),
-            ),
-          ),
-        Positioned.fill(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 0, 8, 8),
-            child: Align(
-              alignment: Alignment.bottomRight,
-              // Scales down rather than overflowing on a short screen.
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomRight,
-                child: IgnorePointer(
-                  ignoring: expanded,
-                  child: AnimatedOpacity(
-                    opacity: expanded ? 0 : 1,
-                    duration: Motion.dur(context, Motion.quick),
-                    child: HintAnchor(
-                      id: 'scroll.rail',
-                      child: _ActionRail(outfit: outfit, ink: ink),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+  Widget build(BuildContext context) => Positioned(
+    top: down ? 0 : null,
+    bottom: down ? null : 0,
+    left: 0,
+    right: 0,
+    height: height,
+    child: IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: down ? Alignment.topCenter : Alignment.bottomCenter,
+            end: down ? Alignment.bottomCenter : Alignment.topCenter,
+            colors: [
+              colour.withValues(alpha: down ? 0.7 : 0.97),
+              colour.withValues(alpha: 0),
+            ],
+            stops: [down ? 0 : 0.42, 1],
           ),
         ),
-      ],
-    );
-  }
-}
-
-/// A collage shown whole: as large as fits the room it is given, in its own
-/// aspect ratio, never cropped. The aspect ratio and the background colour both
-/// come from the decoded image; the colour goes up to the page so the space
-/// around the collage matches it.
-class _FittedCollage extends StatefulWidget {
-  const _FittedCollage({
-    required this.outfit,
-    required this.shop,
-    required this.onBackground,
-  });
-  final Outfit outfit;
-  final ShopTheLook shop;
-  final ValueChanged<Color> onBackground;
-
-  @override
-  State<_FittedCollage> createState() => _FittedCollageState();
-}
-
-class _FittedCollageState extends State<_FittedCollage> {
-  double? _aspect;
-  ImageStream? _stream;
-  ui.Image? _sampled;
-  late final ImageStreamListener _listener = ImageStreamListener(
-    (info, _) {
-      final a = info.image.width / info.image.height;
-      if (mounted && a != _aspect) setState(() => _aspect = a);
-      _sampleBackground(info.image);
-    },
-    // A broken image shows DripImage's own failure state, full size.
-    onError: (_, _) {},
+      ),
+    ),
   );
+}
 
-  Future<void> _sampleBackground(ui.Image image) async {
-    if (identical(image, _sampled)) return;
-    _sampled = image;
-    final c = await edgeColor(image);
-    if (c != null && mounted) widget.onBackground(c);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _resolve();
-  }
-
-  @override
-  void didUpdateWidget(_FittedCollage old) {
-    super.didUpdateWidget(old);
-    if (old.outfit.image != widget.outfit.image) _resolve();
-  }
-
-  void _resolve() {
-    final next = dripImageProvider(widget.outfit.image)
-        .resolve(createLocalImageConfiguration(context));
-    if (next.key == _stream?.key) return;
-    _stream?.removeListener(_listener);
-    _stream = next..addListener(_listener);
-  }
+/// The flat-lay with tap-to-shop laid exactly over it, so a tap on a piece is
+/// that piece whatever the picture's shape.
+class _Shoppable extends StatelessWidget {
+  const _Shoppable({
+    required this.fit,
+    required this.width,
+    required this.spots,
+    required this.onOpen,
+    required this.child,
+  });
+  final Outfit fit;
+  final double width;
+  final List<ShopSpot> spots;
+  final ValueChanged<int>? onOpen;
+  final Widget child;
 
   @override
-  void dispose() {
-    _stream?.removeListener(_listener);
-    super.dispose();
-  }
+  Widget build(BuildContext context) => PictureAspect(
+    image: FitPicture.source(fit),
+    logicalWidth: width,
+    builder: (context, aspect) => Center(
+      child: AspectRatio(
+        aspectRatio: aspect,
+        child: ShopTheLook(spots: spots, onOpen: onOpen, child: child),
+      ),
+    ),
+  );
+}
+
+/// The user in the fit.
+class _Worn extends StatelessWidget {
+  const _Worn({required this.image, required this.title, required this.full});
+  final String image;
+  final String title;
+
+  /// Edge to edge, behind the chrome (a photo fit), or a print on the stage.
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        final a = _aspect;
-        final size = a == null
-            ? c.biggest
-            : applyBoxFit(
-                BoxFit.contain,
-                Size(a * 1000, 1000),
-                c.biggest,
-              ).destination;
-        return Center(
-          child: SizedBox.fromSize(
-            size: size,
-            child: ShopTheLook(
-              spots: widget.shop.spots,
-              onOpen: widget.shop.onOpen,
-              child: FitHero(
-                ootdId: widget.outfit.id,
-                radius: 28,
-                child: DripImage(widget.outfit.image, fit: BoxFit.cover),
-              ),
-            ),
-          ),
+    final picture = DripImage(
+      image,
+      logicalWidth: MediaQuery.sizeOf(context).width,
+      alignment: Alignment.topCenter,
+      backdrop: false,
+      semanticLabel: 'You, wearing $title',
+    );
+    return full
+        ? picture
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(22 * context.palette.roundness),
+            child: picture,
+          );
+  }
+}
+
+/// Turns a card over, once, briskly. Reduced motion swaps the sides instead.
+class _Turning extends StatelessWidget {
+  const _Turning({required this.over, required this.front, required this.back});
+  final bool over;
+  final Widget front;
+  final Widget? back;
+
+  @override
+  Widget build(BuildContext context) {
+    final back = this.back;
+    if (back == null) return front;
+    if (Motion.reduced(context)) return over ? back : front;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: over ? 1 : 0),
+      duration: Motion.content,
+      curve: Curves.easeInOutCubic,
+      builder: (context, t, _) {
+        final behind = t > 0.5;
+        // The far side is mirrored, so it's turned back round.
+        final angle = (behind ? t - 1 : t) * math.pi;
+        return Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.0012)
+            ..rotateY(angle),
+          child: SizedBox.expand(child: behind ? back : front),
         );
       },
     );
@@ -939,277 +959,151 @@ class _FittedCollageState extends State<_FittedCollage> {
 
 // ──────────────────────────────────────────────────────────── info panel
 
-/// Instagram's reel caption block: who it's from, a one-line caption to tap,
-/// and "Shop the look" with the pieces' faces and the price. Tapping the
-/// caption opens the tags and the score in place.
+/// Under the picture: who made it (when a person did), its name, a sentence
+/// in the fit's own colours, and its pieces to shop. Tapping the words opens the
+/// rest of them in place.
 class _InfoPanel extends StatelessWidget {
   const _InfoPanel({
     required this.outfit,
+    required this.ground,
     required this.expanded,
     required this.onToggle,
     required this.bottom,
-    required this.ink,
   });
   final Outfit outfit;
+  final Color ground;
   final bool expanded;
   final VoidCallback onToggle;
   final double bottom;
 
-  /// Text colour over the page: cream, or dark ink over a pale collage.
-  final Color ink;
-
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottom + 10),
-      child: AnimatedSize(
-        duration: Motion.dur(context, Motion.content),
-        curve: Motion.out,
-        alignment: Alignment.bottomCenter,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Curated by Drip (creator posts come after the beta).
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.base,
-                    border: Border.all(color: p.accent, width: 1.5),
-                  ),
-                  child: Text('d.', style: AppText.fredoka(15)),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '@drip',
-                  style: AppText.manrope(
-                    14,
-                    weight: FontWeight.w800,
-                    color: ink,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    outfit.isCollage ? 'Flat-lay' : 'Curated fit',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.manrope(
-                      12,
-                      weight: FontWeight.w500,
-                      color: ink.withValues(alpha: 0.7),
+    final creator = outfit.creator;
+    final words = FitWords(outfit);
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.5,
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 720,
+            // However big the text, the clothes keep half the screen.
+            maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+          ),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(18, 0, 18, bottom + 12),
+            child: AnimatedSize(
+              duration: Motion.dur(context, Motion.content),
+              curve: Motion.out,
+              alignment: Alignment.bottomCenter,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (creator != null) _MadeBy(creator: creator),
+                  Semantics(
+                    button: true,
+                    label:
+                        '${outfit.title}. ${words.plain}. '
+                        '${expanded ? 'Show less' : 'Show more'}',
+                    excludeSemantics: true,
+                    onTap: onToggle,
+                    child: GestureDetector(
+                      onTap: onToggle,
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              outfit.title,
+                              maxLines: expanded ? 3 : 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.display(21, lineHeight: 26),
+                            ),
+                            if (words.hasWords) ...[
+                              const SizedBox(height: 4),
+                              Text.rich(
+                                words.painted(
+                                  ground,
+                                  AppText.manrope(
+                                    14.5,
+                                    lineHeight: 21,
+                                    color: AppColors.cream.withValues(
+                                      alpha: 0.88,
+                                    ),
+                                  ),
+                                ),
+                                maxLines: expanded ? null : 2,
+                                overflow: expanded
+                                    ? TextOverflow.clip
+                                    : TextOverflow.ellipsis,
+                              ),
+                            ],
+                            if (outfit.palette.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              FitSwatches(outfit.palette, named: expanded),
+                            ],
+                            if (expanded && words.facts.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Text(
+                                words.facts,
+                                style: AppText.manrope(
+                                  13,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                _FollowChip(
-                  ink: ink,
-                  onTap: () => showAfterBeta(context, 'Following creators'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Semantics(
-              button: true,
-              label: expanded
-                  ? 'Hide details'
-                  : 'Show details: ${outfit.title}',
-              excludeSemantics: true,
-              onTap: onToggle,
-              child: GestureDetector(
-                onTap: onToggle,
-                behavior: HitTestBehavior.opaque,
-                child: expanded
-                    ? Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.base.withValues(alpha: 0.82),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.12),
-                          ),
-                        ),
-                        child: _Details(outfit: outfit),
-                      )
-                    : _Caption(title: outfit.title, ink: ink),
+                  if (outfit.pieces.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    _ShopStrip(outfit: outfit),
+                  ],
+                ],
               ),
             ),
-            if (outfit.pieces.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _ShopStrip(outfit: outfit),
-            ],
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// The resting caption: the fit's name on one line and a quiet "more".
-class _Caption extends StatelessWidget {
-  const _Caption({required this.title, required this.ink});
-  final String title;
-  final Color ink;
+class _MadeBy extends StatelessWidget {
+  const _MadeBy({required this.creator});
+  final FitCreator creator;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Flexible(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.manrope(14, weight: FontWeight.w600, color: ink),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            'more',
-            style: AppText.manrope(
-              13,
-              weight: FontWeight.w600,
-              color: ink.withValues(alpha: 0.6),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Everything about the post, shown on request.
-class _Details extends StatelessWidget {
-  const _Details({required this.outfit});
-  final Outfit outfit;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final story = outfit.colourStory;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                outfit.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.manrope(
-                  17,
-                  weight: FontWeight.w800,
-                  lineHeight: 22,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
-                'less',
-                style: AppText.manrope(
-                  13,
-                  weight: FontWeight.w600,
-                  color: AppColors.muted,
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (story != null && story.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            story,
-            style: AppText.manrope(
-              13,
-              color: const Color(0xFFE6DED0),
-              lineHeight: 18,
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _MetaChip(outfit.isCollage ? 'COLLAGE' : 'ON BODY', filled: true),
-            for (final t in outfit.tags.take(3)) _MetaChip(t.toUpperCase()),
-            _MetaChip('✦ DRIP ${outfit.rate}', color: p.accent),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Instagram's outlined "Follow" on a reel.
-class _FollowChip extends StatelessWidget {
-  const _FollowChip({required this.ink, required this.onTap});
-  final Color ink;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
+    final avatar = creator.avatarUrl;
     return Tap(
-      onTap: onTap,
-      scale: 0.94,
-      semanticLabel: 'Follow',
-      child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: ink.withValues(alpha: 0.6)),
-        ),
-        child: Text(
-          'Follow',
-          style: AppText.manrope(12, weight: FontWeight.w700, color: ink),
-        ),
-      ),
-    );
-  }
-}
-
-class _MetaChip extends StatelessWidget {
-  const _MetaChip(this.label, {this.filled = false, this.color});
-  final String label;
-  final bool filled;
-
-  /// Text colour; cream when null.
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: filled
-            ? Colors.white.withValues(alpha: 0.16)
-            : Colors.white.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
-      child: Text(
-        label,
-        style: AppText.mono(
-          10,
-          color: color ?? AppColors.cream,
-          weight: filled || color != null ? FontWeight.w500 : FontWeight.w400,
-          letterSpacing: 0.5,
+      onTap: () => context.push('/u/${creator.username}'),
+      semanticLabel: 'By ${creator.name}. Open their profile',
+      scale: 0.985,
+      child: ExcludeSemantics(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              if (avatar != null && avatar.isNotEmpty) ...[
+                DripAvatar(avatar, size: 32),
+                const SizedBox(width: 10),
+              ],
+              Flexible(
+                child: Text(
+                  'By ${creator.name}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.manrope(14.5, weight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1222,7 +1116,7 @@ class _ShopStrip extends ConsumerWidget {
   const _ShopStrip({required this.outfit});
   final Outfit outfit;
 
-  static const _thumb = 34.0;
+  static const _thumb = 40.0;
   static const _inBudget = Color(0xFF7BE0A0);
   static const _overBudget = Color(0xFFFFB27A);
 
@@ -1238,10 +1132,9 @@ class _ShopStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final total = outfit.price;
     final n = outfit.pieces.length;
-    final noun = n == 1 ? 'PIECE' : 'PIECES';
     final faces = [
       for (final p in outfit.pieces)
-        if (p.image != null && p.image!.isNotEmpty) p.image!,
+        if (p.image?.isNotEmpty ?? false) p.imageSmall ?? p.image!,
     ].take(3).toList();
     final band = _band(outfit.budgetBand);
     return Tap(
@@ -1253,14 +1146,13 @@ class _ShopStrip extends ConsumerWidget {
           onFullBreakdown: () => context.push('/outfit/${outfit.id}'),
         );
       },
-      semanticLabel: 'Shop the look: ${outfit.title}',
+      semanticLabel: 'Shop ${outfit.title}',
       scale: 0.98,
       child: Container(
         padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
         decoration: BoxDecoration(
-          color: AppColors.base.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          color: AppColors.cream.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(18 * context.palette.roundness),
         ),
         child: Row(
           children: [
@@ -1289,6 +1181,7 @@ class _ShopStrip extends ConsumerWidget {
                             faces[i],
                             fit: BoxFit.contain,
                             logicalWidth: _thumb,
+                            backdrop: false,
                           ),
                         ),
                       ),
@@ -1302,35 +1195,31 @@ class _ShopStrip extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'SHOP THE LOOK · $n $noun',
-                    style: AppText.mono(
-                      10,
-                      color: AppColors.muted,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text.rich(
-                    TextSpan(
-                      text: total > 0
-                          ? '${formatPrice(total)} total'
-                          : 'See the pieces',
-                      children: [
-                        if (total > 0 && band != null)
-                          TextSpan(
-                            text: ' · ${band.$1}',
-                            style: AppText.manrope(
-                              13,
-                              weight: FontWeight.w700,
-                              color: band.$2,
-                            ),
-                          ),
-                      ],
-                    ),
+                    n == 1 ? 'Shop the piece' : 'Shop all $n pieces',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppText.manrope(13, weight: FontWeight.w800),
+                    style: AppText.manrope(15, weight: FontWeight.w800),
                   ),
+                  if (total > 0)
+                    Text.rich(
+                      TextSpan(
+                        text: formatPrice(total),
+                        style: AppText.mono(13),
+                        children: [
+                          if (band != null)
+                            TextSpan(
+                              text: '  ${band.$1}',
+                              style: AppText.manrope(
+                                13,
+                                weight: FontWeight.w700,
+                                color: band.$2,
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                 ],
               ),
             ),
@@ -1349,29 +1238,29 @@ class _ShopStrip extends ConsumerWidget {
 
 // ──────────────────────────────────────────────────────────────── rail
 
-/// Like, save, send, report: Instagram's bare icons, no discs. A soft shadow
-/// keeps them legible on photos, and over a pale flat-lay they turn to dark
-/// ink. No blur, so nothing is redrawn while the page moves. There are no
-/// comments: Drip's conversations happen where people already talk, so
-/// "Send" is the loudest thing on the rail.
+/// Try on, like, save, share, report. Try on is the loud one: it's what Drip
+/// is for. No blur, so nothing is redrawn while the page moves.
 class _ActionRail extends ConsumerWidget {
-  const _ActionRail({required this.outfit, required this.ink});
+  const _ActionRail({required this.outfit, required this.tryOn});
   final Outfit outfit;
-  final Color ink;
+  final Widget tryOn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final marks = ref.watch(fitMarksProvider);
-    final liked = marks.isLiked(outfit.id);
-    final saved = marks.isSaved(outfit.id);
+    final (liked, saved) = ref.watch(
+      fitMarksProvider.select(
+        (m) => (m.isLiked(outfit.id), m.isSaved(outfit.id)),
+      ),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        tryOn,
+        const SizedBox(height: 8),
         _RailButton(
           icon: liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          color: liked ? AppColors.red : ink,
-          ink: ink,
-          size: 30,
+          color: liked ? AppColors.red : AppColors.cream,
+          size: 29,
           semantic: liked ? 'Unlike' : 'Like',
           onTap: () {
             Haptics.commit();
@@ -1380,20 +1269,23 @@ class _ActionRail extends ConsumerWidget {
         ),
         _RailButton(
           icon: saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-          color: saved ? context.palette.accent : ink,
-          ink: ink,
+          color: saved ? accentInk(context.palette) : AppColors.cream,
           semantic: saved ? 'Remove from saved' : 'Save',
           onTap: () {
             Haptics.commit();
             toggleSaveWithToast(context, ref, outfit.id);
           },
         ),
-        _SendButton(ink: ink, onTap: () => showShareFit(context, outfit)),
+        _RailButton(
+          icon: Icons.ios_share_rounded,
+          size: 25,
+          semantic: 'Share',
+          onTap: () => showShareFit(context, outfit),
+        ),
         _RailButton(
           icon: Icons.outlined_flag_rounded,
-          color: ink.withValues(alpha: 0.85),
-          ink: ink,
-          size: 24,
+          color: AppColors.cream.withValues(alpha: 0.7),
+          size: 23,
           semantic: 'Report a bug',
           onTap: () =>
               showReportBug(context, screen: 'scroll', fitId: outfit.id),
@@ -1403,58 +1295,106 @@ class _ActionRail extends ConsumerWidget {
   }
 }
 
-/// The rail's one filled button: a red disc that opens "Send this fit".
-class _SendButton extends StatelessWidget {
-  const _SendButton({required this.ink, required this.onTap});
-  final Color ink;
-  final VoidCallback onTap;
+/// Puts the user in the fit. While that's being made it says so, and once
+/// it's done it turns the card over.
+class _TryOnButton extends ConsumerWidget {
+  const _TryOnButton({
+    required this.outfit,
+    required this.canFlip,
+    required this.flipped,
+    required this.onFlip,
+  });
+  final Outfit outfit;
+  final bool canFlip;
+  final bool flipped;
+  final VoidCallback onFlip;
 
   @override
-  Widget build(BuildContext context) {
-    final accent = context.palette.accent;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Tap(
-        onTap: onTap,
-        scale: 0.88,
-        semanticLabel: 'Send',
-        child: SizedBox(
-          width: 56,
-          child: Column(
-            children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: accent.withValues(alpha: 0.4),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final request = TryOnRequest.fit(
+      outfit.id,
+      title: outfit.title,
+      image: outfit.thumb,
+    );
+    final waiting = ref.watch(
+      tryOnQueueProvider.select((q) => q.value?.isWaitingFor(request) ?? false),
+    );
+    final p = context.palette;
+    final (label, semantic, onTap) = waiting
+        ? (
+            'Coming',
+            'Your try-on is on its way. Open your try-ons',
+            () {
+              context.push('/tryons');
+            },
+          )
+        : canFlip
+        ? (
+            flipped ? 'The fit' : 'On you',
+            flipped ? 'Show the fit' : 'Show it on you',
+            onFlip,
+          )
+        : (
+            'Try on',
+            'Try this fit on',
+            () {
+              startTryOn(context, ref, request);
+            },
+          );
+    final quiet = waiting || canFlip;
+    final bg = quiet ? AppColors.cream : p.accent;
+    final ink = quiet ? AppColors.base : p.onAccent;
+    return Tap(
+      onTap: onTap,
+      scale: 0.9,
+      semanticLabel: semantic,
+      child: ExcludeSemantics(
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: SizedBox(
+            width: 68,
+            child: Column(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (waiting)
+                        SizedBox(
+                          width: 46,
+                          height: 46,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: ink,
+                            // Held still when motion is reduced.
+                            value: Motion.reduced(context) ? 0.35 : null,
+                          ),
+                        ),
+                      Icon(
+                        canFlip && !waiting
+                            ? Icons.flip_camera_android_outlined
+                            : Icons.checkroom_rounded,
+                        size: 27,
+                        color: ink,
+                      ),
+                    ],
+                  ),
                 ),
-                child: Icon(
-                  Icons.send_outlined,
-                  size: 23,
-                  color: inkOn(accent),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: AppText.manrope(13, weight: FontWeight.w800).copyWith(
+                    shadows: const [
+                      Shadow(color: Color(0x99000000), blurRadius: 8),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Send',
-                style: AppText.manrope(12, weight: FontWeight.w800, color: ink)
-                    .copyWith(
-                      shadows: ink.computeLuminance() > 0.5
-                          ? const [
-                              Shadow(color: Color(0x8C000000), blurRadius: 8),
-                            ]
-                          : null,
-                    ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1467,46 +1407,36 @@ class _RailButton extends StatelessWidget {
     required this.icon,
     required this.semantic,
     required this.onTap,
-    required this.color,
-    required this.ink,
+    this.color = AppColors.cream,
     this.size = 28,
   });
 
   final IconData icon;
   final Color color;
-
-  /// The rail's base colour: a shadow only behind light icons.
-  final Color ink;
   final double size;
   final String semantic;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final light = ink.computeLuminance() > 0.5;
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Tap(
-        onTap: onTap,
-        scale: 0.86,
-        semanticLabel: semantic,
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: Center(
-            child: AnimatedSwitcher(
-              duration: Motion.quick,
-              switchInCurve: Curves.easeOutBack,
-              transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-              child: Icon(
-                icon,
-                key: ValueKey(icon),
-                size: size,
-                color: color,
-                shadows: light
-                    ? const [Shadow(color: Color(0x8C000000), blurRadius: 10)]
-                    : null,
-              ),
+    return Tap(
+      onTap: onTap,
+      scale: 0.86,
+      semanticLabel: semantic,
+      child: SizedBox(
+        width: 52,
+        height: 50,
+        child: Center(
+          child: AnimatedSwitcher(
+            duration: Motion.dur(context, Motion.quick),
+            switchInCurve: Curves.easeOutBack,
+            transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+            child: Icon(
+              icon,
+              key: ValueKey(icon),
+              size: size,
+              color: color,
+              shadows: const [Shadow(color: Color(0x99000000), blurRadius: 10)],
             ),
           ),
         ),
@@ -1523,33 +1453,35 @@ class _ReelSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    return ShimmerScope(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Skeleton(radius: 0),
-          Positioned(
-            left: 16,
-            bottom: bottom + 8,
-            right: 84,
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Skeleton(width: 34, height: 34, circle: true),
-                    SizedBox(width: 10),
-                    Skeleton(width: 90, height: 14, radius: 7),
-                  ],
+    final pad = MediaQuery.paddingOf(context);
+    return StageGround(
+      tone: StageTone.of(context.palette, night: true),
+      child: ShimmerScope(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18, pad.top + 72, 18, pad.bottom + 14),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 1080 / 1800,
+                    child: Skeleton(radius: 24),
+                  ),
                 ),
-                SizedBox(height: 12),
-                Skeleton(width: 200, height: 12, radius: 6),
-              ],
-            ),
+              ),
+              SizedBox(height: 22),
+              Skeleton(width: 210, height: 20, radius: 8),
+              SizedBox(height: 12),
+              Skeleton(width: 280, height: 13, radius: 6),
+              SizedBox(height: 22),
+              SizedBox(
+                width: double.infinity,
+                child: Skeleton(height: 56, radius: 18),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

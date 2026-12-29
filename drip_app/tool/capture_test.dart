@@ -279,10 +279,7 @@ void main() {
       TabDirection.value = 0;
       router.go(r);
       await _settle(t, ms: 1300);
-      await _shot(
-        t,
-        'all${r.replaceAll(RegExp(r'[/?=]'), '_')}',
-      );
+      await _shot(t, 'all${r.replaceAll(RegExp(r'[/?=]'), '_')}');
     }
   });
 

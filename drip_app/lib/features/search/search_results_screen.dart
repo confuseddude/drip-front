@@ -41,7 +41,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               border: Border(bottom: BorderSide(color: AppColors.elevated)),
             ),
             child: DripTopBar(
-              title: 'SEARCH RESULTS',
+              title: 'Results',
               height: 50,
               leading: const BackGlyph(),
               trailing: GlyphButton(
@@ -65,13 +65,10 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                 ),
                 child: Row(
                   children: [
-                    Text(
-                      '⌕',
-                      style: AppText.mono(
-                        16,
-                        color: AppColors.cyan,
-                        weight: FontWeight.w500,
-                      ),
+                    const Icon(
+                      Icons.search_rounded,
+                      size: 20,
+                      color: AppColors.muted,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -137,22 +134,22 @@ class _Body extends StatelessWidget {
             runSpacing: 8,
             children: [
               FilterPill(
-                label: pieceCount == null ? 'PIECES' : 'PIECES ($pieceCount)',
+                label: pieceCount == null ? 'Pieces' : 'Pieces $pieceCount',
                 selected: tab == 0,
                 onTap: () => onTab(0),
               ),
               FilterPill(
-                label: 'FITS (${r.fits.length})',
+                label: 'Fits ${r.fits.length}',
                 selected: tab == 1,
                 onTap: () => onTab(1),
               ),
               FilterPill(
-                label: 'CREATORS (${r.creatorHandles.length})',
+                label: 'People ${r.creatorHandles.length}',
                 selected: tab == 2,
                 onTap: () => onTab(2),
               ),
               FilterPill(
-                label: 'COLLECTIONS',
+                label: 'Collections',
                 selected: tab == 3,
                 onTap: () => onTab(3),
               ),
@@ -163,9 +160,8 @@ class _Body extends StatelessWidget {
         if (tab == 1) ...[
           if (r.fits.isEmpty)
             const EmptyState(
-              title: 'NO FITS FOUND',
-              message:
-                  'Nothing matches that search. Try another vibe or creator.',
+              title: 'No fits for that',
+              message: 'Try another word.',
             )
           else
             OutfitMasonry(
@@ -177,11 +173,11 @@ class _Body extends StatelessWidget {
             ),
           if (r.creatorHandles.isNotEmpty) ...[
             const SizedBox(height: 20),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: SectionLabel(
-                'FEATURED CREATOR FOR THIS VIBE',
-                letterSpacing: 1,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Someone who wears this',
+                style: AppText.manrope(17, weight: FontWeight.w800),
               ),
             ),
             const SizedBox(height: 12),
@@ -194,8 +190,8 @@ class _Body extends StatelessWidget {
         if (tab == 2)
           if (r.creatorHandles.isEmpty)
             const EmptyState(
-              title: 'NO CREATORS FOUND',
-              message: 'No creators match this search yet.',
+              title: 'Nobody by that name',
+              message: 'Check the spelling, or try their username.',
             )
           else
             for (final h in r.creatorHandles)
@@ -206,8 +202,8 @@ class _Body extends StatelessWidget {
         if (tab == 3)
           if (r.collections.isEmpty)
             const EmptyState(
-              title: 'NO COLLECTIONS',
-              message: 'No curated collections match this search.',
+              title: 'No collections',
+              message: 'Nothing matches that search.',
             )
           else
             for (final c in r.collections)
@@ -259,7 +255,7 @@ class _PiecesTab extends ConsumerWidget {
     return search.when(
       loading: () => const Padding(
         padding: EdgeInsets.only(top: 40),
-        child: LoadingState(compact: true, label: 'FINDING PIECES...'),
+        child: LoadingState(compact: true, label: 'Finding pieces'),
       ),
       error: (e, _) => ErrorState.from(
         e,
@@ -268,7 +264,7 @@ class _PiecesTab extends ConsumerWidget {
       data: (s) {
         if (s.products.isEmpty) {
           return EmptyState(
-            title: s.pending ? 'LOOKING ACROSS STORES' : 'NO PIECES FOUND',
+            title: s.pending ? 'Looking across shops' : 'No pieces for that',
             message: s.pending
                 ? 'Drip is finding and cutting out pieces for this. They land here in a moment.'
                 : s.maxPrice != null
@@ -285,14 +281,10 @@ class _PiecesTab extends ConsumerWidget {
                 child: Text(
                   [
                     if (s.maxPrice != null)
-                      'UNDER ${formatPrice(s.maxPrice!)} A PIECE',
-                    if (s.pending) 'MORE ON THE WAY…',
-                  ].join(' · '),
-                  style: AppText.mono(
-                    9,
-                    color: AppColors.muted,
-                    letterSpacing: 1,
-                  ),
+                      'Under ${formatPrice(s.maxPrice!)} a piece',
+                    if (s.pending) 'more on the way',
+                  ].join(', '),
+                  style: AppText.manrope(13, color: AppColors.muted),
                 ),
               ),
             GridView.builder(

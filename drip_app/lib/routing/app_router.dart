@@ -37,6 +37,8 @@ import '../features/studio/studio_home_screen.dart';
 import '../features/stylist/taylor_result_screen.dart';
 import '../features/stylist/taylor_screen.dart';
 import '../features/wardrobe/add_to_wardrobe_screen.dart';
+import '../features/tryon/tryon_view_screen.dart';
+import '../features/tryon/tryons_screen.dart';
 import '../features/wardrobe/import/wardrobe_import_screen.dart';
 import '../features/wardrobe/item_detail_screen.dart';
 import '../features/wardrobe/saved_outfits_screen.dart';
@@ -223,6 +225,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         '/ootd/:id',
         (s) => OotdViewerScreen(ootdId: s.pathParameters['id']!),
       ),
+      _page(
+        '/tryons/:id',
+        (s) => TryOnViewScreen(id: s.pathParameters['id']!),
+        fade: true,
+      ),
       _page('/selfie', (_) => const SelfieScreen()),
       _page('/quiz', (_) => const StyleQuizScreen()),
       _page('/selfies', (_) => const SelfieGalleryScreen()),
@@ -253,15 +260,20 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => tabPage(
               state,
               FashionScrollScreen(
-                // A new occasion is a new feed, so give it its own page.
-                key: ValueKey(state.uri.queryParameters['occasion']),
+                // A new occasion or brand is a new feed: its own page.
+                key: ValueKey((
+                  state.uri.queryParameters['occasion'],
+                  state.uri.queryParameters['brand'],
+                )),
                 startId: state.uri.queryParameters['id'],
                 occasion: state.uri.queryParameters['occasion'],
+                brand: state.uri.queryParameters['brand'],
               ),
             ),
           ),
           _page('/create', (_) => const CreateOotdScreen()),
           _page('/discover', (_) => const DiscoverScreen(), fade: true),
+          _page('/tryons', (_) => const TryOnsScreen()),
           _page('/search', (_) => const SearchScreen()),
           _page(
             '/search/results',

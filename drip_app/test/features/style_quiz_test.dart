@@ -10,7 +10,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fakes.dart';
 import '../test_fonts.dart';
-import '../support/home_scroll.dart';
 
 /// The style quiz on Home: ten multiple-choice taps, each answer moving on by
 /// itself, saved into the account's onboarding prefs without touching the
@@ -48,13 +47,9 @@ void main() {
   }
 
   Future<void> openFromHome(WidgetTester t) async {
-    await t.scrollUntilVisible(
-      find.text('Style Quiz'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await settle(t, 300);
-    await t.tap(find.text('Style Quiz'));
+    await t.tap(find.bySemanticsLabel(RegExp('Notifications and tools')));
+    await settle(t);
+    await t.tap(find.text('Style quiz'));
     await settle(t);
     expect(find.byType(StyleQuizScreen), findsOneWidget);
   }
@@ -63,8 +58,6 @@ void main() {
     t,
   ) async {
     await boot(t);
-    await scrollHomeTo(t, find.text('10 quick taps'));
-    expect(find.text('10 quick taps'), findsOneWidget);
     await openFromHome(t);
 
     for (final (i, q) in styleQuiz.indexed) {
@@ -87,12 +80,8 @@ void main() {
 
     await t.tap(find.text('BACK TO HOME'));
     await settle(t);
-    await t.scrollUntilVisible(
-      find.text('Style Quiz'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Retake it'), findsOneWidget);
+    // Still there to take again.
+    await openFromHome(t);
   });
 
   testWidgets('skip and back move between questions without answering', (
