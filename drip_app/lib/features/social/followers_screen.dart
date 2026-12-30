@@ -2,379 +2,317 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/utils/format.dart';
-import '../../core/widgets/controls.dart';
-import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/overlays.dart';
-import '../../core/widgets/pills.dart';
-import '../../core/widgets/states.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/tap.dart';
-import '../../core/widgets/top_bar.dart';
+import '../../data/api/api_client.dart';
 import '../../data/models/user.dart';
+import '../../data/providers.dart';
 import '../../routing/main_shell.dart';
+import '../profile/page_kit.dart';
+import '../profile/profile_view.dart';
 import 'social_controller.dart';
 
-/// One row in the followers / following lists.
-class UserRow extends StatelessWidget {
-  const UserRow({
-    super.key,
-    required this.user,
-    required this.actionLabel,
-    required this.actionStyle,
-    required this.onAction,
-    required this.footnote,
-  });
-
-  final DripUser user;
-  final String actionLabel;
-  final UserRowAction actionStyle;
-  final VoidCallback onAction;
-  final String footnote;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.palette.accent;
-    final (fill, textColor, border) = switch (actionStyle) {
-      UserRowAction.mutual => (AppColors.elevated, AppColors.muted, null),
-      UserRowAction.follow => (accent, AppColors.base, null),
-      UserRowAction.unfollow => (
-        AppColors.elevated,
-        AppColors.red,
-        AppColors.red.withValues(alpha: 0.06),
-      ),
-    };
-    return Tap(
-      onTap: () => context.push('/u/${user.handle}'),
-      semanticLabel: user.name,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.elevated),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.elevated, width: 1.5),
-              ),
-              child: ClipOval(child: DripImage(user.avatar)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.display(11),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(user.at, style: AppText.mono(9, color: AppColors.cyan)),
-                  const SizedBox(height: 2),
-                  Text(
-                    user.tagline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.mono(8, color: AppColors.muted),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Tap(
-                  onTap: onAction,
-                  semanticLabel: actionLabel,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: fill,
-                      borderRadius: BorderRadius.circular(8),
-                      border: border == null ? null : Border.all(color: border),
-                    ),
-                    child: Text(
-                      actionLabel,
-                      style: AppText.mono(8, color: textColor),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(footnote, style: AppText.mono(7, color: AppColors.dim)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-enum UserRowAction { mutual, follow, unfollow }
-
-/// Search field used above both lists.
-class ListSearchField extends StatelessWidget {
-  const ListSearchField({
-    super.key,
-    required this.hint,
-    required this.onChanged,
-  });
-  final String hint;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return DripField(
-      hint: hint,
-      hintColor: AppColors.dim,
-      radius: 16,
-      borderColor: AppColors.cream.withValues(alpha: 0.12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      leading: Text('🔍', style: AppText.inter(14, color: AppColors.muted)),
-      onChanged: onChanged,
-    );
-  }
-}
-
-class FollowersScreen extends ConsumerStatefulWidget {
+/// Who follows the user, with anyone waiting to be let in at the top.
+class FollowersScreen extends ConsumerWidget {
   const FollowersScreen({super.key});
 
   @override
-  ConsumerState<FollowersScreen> createState() => _FollowersScreenState();
-}
-
-class _FollowersScreenState extends ConsumerState<FollowersScreen> {
-  String _q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final page = ref.watch(followersPageProvider);
-    final following = ref.watch(followingSetProvider).value ?? const <String>{};
-
-    return ShellPage(
-      child: Column(
-        children: [
-          DripTopBar(
-            title: 'FOLLOWERS',
-            leading: const BackGlyph(),
-            trailing: GlyphButton(
-              '🔍',
-              label: 'Search',
-              onTap: () => showDripToast(context, 'Type in the search field'),
-            ),
-          ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final waiting = ref.watch(peopleProvider(PeopleList.requests)).value;
+    return _PeoplePage(
+      title: 'Followers',
+      list: PeopleList.followers,
+      above: [
+        if (waiting != null && waiting.users.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: ListSearchField(
-              hint: 'Search followers...',
-              onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            child: Text(
+              'Asking to follow you',
+              style: AppText.manrope(17, weight: FontWeight.w800),
             ),
           ),
-          Expanded(
-            child: page.whenDrip(
-              onRetry: () => ref.invalidate(followersPageProvider),
-              data: (p) {
-                final users = p.users
-                    .where(
-                      (u) =>
-                          _q.isEmpty ||
-                          '${u.name} ${u.handle}'.toLowerCase().contains(_q),
-                    )
-                    .toList();
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        _q.isEmpty
-                            ? '${formatThousands(p.total)} CREATIVE FOLLOWERS'
-                            : '${users.length} MATCHES',
-                        style: AppText.mono(
-                          10,
-                          color: AppColors.muted,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                    ),
-                    if (users.isEmpty)
-                      const EmptyState(
-                        title: 'NO MATCHES',
-                        message: 'No followers match that search.',
-                      )
-                    else
-                      for (final u in users) ...[
-                        UserRow(
-                          user: u,
-                          actionLabel: following.contains(u.handle)
-                              ? 'MUTUAL'
-                              : 'FOLLOW',
-                          actionStyle: following.contains(u.handle)
-                              ? UserRowAction.mutual
-                              : UserRowAction.follow,
-                          footnote: 'Style ${u.styleScore}',
-                          onAction: () => ref
-                              .read(followingSetProvider.notifier)
-                              .toggle(u.handle),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                  ],
-                );
-              },
-            ),
-          ),
+          for (final u in waiting.users)
+            PersonRow(u, action: RequestButtons(u)),
+          const SizedBox(height: 22),
         ],
+      ],
+      empty: const Blank(
+        title: 'No followers yet',
+        body:
+            'Put a fit on your profile and send it to a friend. That '
+            'usually starts it.',
+      ),
+      action: (user) => IconAction(
+        Icons.more_horiz_rounded,
+        label: 'More about ${user.name}',
+        onTap: () => _remove(context, ref, user),
       ),
     );
   }
+
+  Future<void> _remove(
+    BuildContext context,
+    WidgetRef ref,
+    DripUser user,
+  ) async {
+    final go = await showDripConfirm(
+      context,
+      title: 'Remove ${user.at}?',
+      message: "They'll stop following you. They aren't told.",
+      confirmLabel: 'Remove',
+    );
+    if (!go || !context.mounted) return;
+    try {
+      await ref.read(socialRepositoryProvider).removeFollower(user.handle);
+      ref.read(peopleProvider(PeopleList.followers).notifier).drop(user.handle);
+      ref.invalidate(accountProvider);
+    } on ApiException catch (e) {
+      if (context.mounted) showDripToast(context, e.friendly);
+    }
+  }
 }
 
-class FollowingScreen extends ConsumerStatefulWidget {
+/// Who the user follows.
+class FollowingScreen extends StatelessWidget {
   const FollowingScreen({super.key});
 
   @override
-  ConsumerState<FollowingScreen> createState() => _FollowingScreenState();
+  Widget build(BuildContext context) => _PeoplePage(
+    title: 'Following',
+    list: PeopleList.following,
+    empty: Blank(
+      title: 'Following nobody yet',
+      body:
+          "Tap the name on a fit you like in the Scroll. If their taste is "
+          'yours, follow them and hear when the next one lands.',
+      action: 'Open the Scroll',
+      onAction: () => context.go('/scroll'),
+    ),
+    action: FollowButton.new,
+  );
 }
 
-class _FollowingScreenState extends ConsumerState<FollowingScreen> {
-  String _q = '';
-  int _filter = 0; // 0 all · 1 brands · 2 creators
+class _PeoplePage extends ConsumerWidget {
+  const _PeoplePage({
+    required this.title,
+    required this.list,
+    required this.empty,
+    required this.action,
+    this.above = const [],
+  });
+  final String title;
+  final PeopleList list;
+  final Widget empty;
+  final Widget Function(DripUser) action;
+  final List<Widget> above;
 
   @override
-  Widget build(BuildContext context) {
-    final page = ref.watch(followingPageProvider);
-    final following = ref.watch(followingSetProvider).value ?? const <String>{};
-
+  Widget build(BuildContext context, WidgetRef ref) {
+    final load = ref.watch(peopleProvider(list));
+    final people = load.value?.users;
     return ShellPage(
-      child: Column(
-        children: [
-          DripTopBar(
-            title: 'FOLLOWING',
-            leading: const BackGlyph(),
-            trailing: GlyphButton(
-              '🎨',
-              mono: true,
-              label: 'Colour theory',
-              onTap: () => context.push('/me/colour-theory'),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: ListSearchField(
-              hint: 'Search curators & designers...',
-              onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 6,
-                children: [
-                  for (final (i, label) in [
-                    'ALL (${page.value?.total ?? 0})',
-                    'BRANDS',
-                    'CREATORS',
-                  ].indexed)
-                    FilterPill(
-                      label: label,
-                      selected: _filter == i,
-                      onTap: () => setState(() => _filter = i),
+      child: NotificationListener<ScrollEndNotification>(
+        onNotification: (n) {
+          if (n.metrics.extentAfter < 400) {
+            ref.read(peopleProvider(list).notifier).loadMore();
+          }
+          return false;
+        },
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final side = profileSide(box.maxWidth);
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: PageHead(title, back: true)),
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: side),
+                  sliver: SliverList.list(children: above),
+                ),
+                if (people == null)
+                  SliverToBoxAdapter(
+                    child: load.hasError
+                        ? Trouble(
+                            'Check your connection and give it another go.',
+                            onRetry: () => ref.invalidate(peopleProvider(list)),
+                          )
+                        : const PeopleWaiting(),
+                  )
+                else if (people.isEmpty)
+                  SliverToBoxAdapter(child: empty)
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: side),
+                    sliver: SliverList.builder(
+                      itemCount: people.length,
+                      itemBuilder: (context, i) =>
+                          PersonRow(people[i], action: action(people[i])),
                     ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: page.whenDrip(
-              onRetry: () => ref.invalidate(followingPageProvider),
-              data: (p) {
-                final users = p.users.where((u) {
-                  final isBrand = u.badge == 'Off. Brand';
-                  final matchesFilter =
-                      _filter == 0 || (_filter == 1 ? isBrand : !isBrand);
-                  final matchesQuery =
-                      _q.isEmpty ||
-                      '${u.name} ${u.handle}'.toLowerCase().contains(_q);
-                  return matchesFilter && matchesQuery;
-                }).toList();
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        _q.isEmpty && _filter == 0
-                            ? '${p.total} STYLISTS IN YOUR SPHERE'
-                            : '${users.length} MATCHES',
-                        style: AppText.mono(
-                          10,
-                          color: AppColors.muted,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                    ),
-                    if (users.isEmpty)
-                      const EmptyState(
-                        title: 'NO MATCHES',
-                        message: 'Nobody in your sphere matches that.',
-                      )
-                    else
-                      for (final u in users) ...[
-                        UserRow(
-                          user: u,
-                          actionLabel: following.contains(u.handle)
-                              ? 'UNFOLLOW'
-                              : 'FOLLOW',
-                          actionStyle: following.contains(u.handle)
-                              ? UserRowAction.unfollow
-                              : UserRowAction.follow,
-                          footnote: u.badge.isEmpty
-                              ? 'Style ${u.styleScore}'
-                              : u.badge,
-                          onAction: () async {
-                            final was = following.contains(u.handle);
-                            if (was) {
-                              final ok = await showDripConfirm(
-                                context,
-                                title: 'UNFOLLOW ${u.name.toUpperCase()}?',
-                                message: 'Their fits will leave your feed.',
-                                confirmLabel: 'UNFOLLOW',
-                                destructive: true,
-                              );
-                              if (!ok) return;
-                            }
-                            await ref
-                                .read(followingSetProvider.notifier)
-                                .toggle(u.handle);
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 28)),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
+}
+
+/// Someone in a list: face, name, username. Tap for their profile.
+class PersonRow extends StatelessWidget {
+  const PersonRow(this.user, {super.key, this.action});
+  final DripUser user;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Tap(
+          onTap: () => context.push('/u/${user.handle}'),
+          scale: 0.99,
+          semanticLabel: '${user.name}, ${user.at}',
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Row(
+              children: [
+                Avatar(user, size: 52),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.manrope(16, weight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        user.at,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.manrope(14, color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      if (action != null) ...[const SizedBox(width: 8), action!],
+    ],
+  );
+}
+
+/// Follow, asked, following: one tap either way.
+class FollowButton extends ConsumerWidget {
+  const FollowButton(this.user, {super.key});
+  final DripUser user;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (user.isMe) return const SizedBox.shrink();
+    final now = ref.watch(followProvider)[user.handle] ?? user.followStatus;
+    return PillButton(
+      switch (now) {
+        FollowStatus.accepted => 'Following',
+        FollowStatus.pending => 'Asked',
+        FollowStatus.none => 'Follow',
+      },
+      semanticLabel: switch (now) {
+        FollowStatus.accepted => 'Unfollow ${user.name}',
+        FollowStatus.pending => 'Take back your request to ${user.name}',
+        FollowStatus.none => 'Follow ${user.name}',
+      },
+      kind: now == FollowStatus.none ? PillKind.solid : PillKind.quiet,
+      onTap: () async {
+        Haptics.commit();
+        try {
+          await ref.read(followProvider.notifier).toggle(user);
+        } on ApiException catch (e) {
+          if (context.mounted) showDripToast(context, e.friendly);
+        }
+      },
+    );
+  }
+}
+
+/// Lets someone follow the user, or doesn't.
+class RequestButtons extends ConsumerStatefulWidget {
+  const RequestButtons(this.user, {super.key, this.onDone});
+  final DripUser user;
+  final VoidCallback? onDone;
+
+  @override
+  ConsumerState<RequestButtons> createState() => _RequestButtonsState();
+}
+
+class _RequestButtonsState extends ConsumerState<RequestButtons> {
+  bool _busy = false;
+
+  Future<void> _answer({required bool accept}) async {
+    setState(() => _busy = true);
+    Haptics.commit();
+    try {
+      await answerFollowRequest(ref, widget.user.handle, accept: accept);
+      widget.onDone?.call();
+    } on ApiException catch (e) {
+      if (mounted) showDripToast(context, e.friendly);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconAction(
+        Icons.close_rounded,
+        label: "Don't let ${widget.user.name} follow you",
+        onTap: _busy ? null : () => _answer(accept: false),
+      ),
+      PillButton(
+        'Let in',
+        semanticLabel: 'Let ${widget.user.name} follow you',
+        kind: PillKind.solid,
+        busy: _busy,
+        onTap: () => _answer(accept: true),
+      ),
+    ],
+  );
+}
+
+/// A few blank rows while a list of people loads.
+class PeopleWaiting extends StatelessWidget {
+  const PeopleWaiting({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: kGutter),
+    child: ShimmerScope(
+      child: Column(
+        children: [
+          for (var i = 0; i < 5; i++)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 9),
+              child: Row(
+                children: [
+                  Skeleton(width: 52, height: 52, radius: 26),
+                  SizedBox(width: 13),
+                  Skeleton(width: 150, height: 18, radius: 6),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }

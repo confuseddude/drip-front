@@ -2,7 +2,7 @@ import '../../core/constants/assets.dart';
 import '../../core/theme/app_colors.dart';
 import '../models/user.dart';
 
-/// Mock accounts. Replace with the users API once the backend exists.
+/// Sample accounts for tests. Never shown in the app itself.
 abstract final class MockUsers {
   static const meHandle = 'taylor_drip';
 
@@ -29,6 +29,9 @@ abstract final class MockUsers {
       AppColors.cream,
     ],
     location: 'Sector 77',
+    isMe: true,
+    rank: 12,
+    fitsCount: 4,
   );
 
   static final sofia = DripUser(
@@ -49,6 +52,15 @@ abstract final class MockUsers {
       AppColors.cyan,
       AppColors.cream,
     ],
+    followStatus: FollowStatus.accepted,
+    rank: 31,
+    fitsCount: 2,
+    wishlistCount: 3,
+    aesthetics: const [
+      StyleShare('grunge', 'Grunge', 0.62),
+      StyleShare('vintage', 'Vintage', 0.24),
+      StyleShare('y2k', 'Y2K', 0.14),
+    ],
   );
 
   static final ghost = DripUser(
@@ -59,6 +71,9 @@ abstract final class MockUsers {
     tagline: 'CYBER CORE · GLOW',
     badge: 'Creator',
     isPrivate: true,
+    canViewFits: false,
+    followers: 860,
+    following: 75,
   );
 
   static final neo = DripUser(
@@ -130,6 +145,7 @@ abstract final class MockUsers {
     styleScore: 97,
     styleDna: const ['SWEDISH STREET', 'ARCHIVE'],
     palette: const [AppColors.base, AppColors.cream],
+    followStatus: FollowStatus.accepted,
   );
 
   static final era = DripUser(

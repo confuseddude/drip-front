@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../motion.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
+import '../theme/app_theme.dart';
+import '../theme/contrast.dart';
 import 'app_button.dart';
 import 'bottom_nav.dart';
 import 'glass.dart';
+import 'tap.dart';
 
 /// Bottom sheet in DRIP's glass material, with a drag-handle and
 /// keyboard-aware padding. Slides in on the iOS drawer curve (fast start, soft
@@ -80,19 +83,19 @@ class SheetContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(title, style: AppText.display(16)),
+          Text(title, style: AppText.display(20)),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
             Text(
               subtitle!,
               style: AppText.manrope(
-                12,
+                14,
                 color: AppColors.muted,
-                lineHeight: 18,
+                lineHeight: 20,
               ),
             ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           ...children,
         ],
       ),
@@ -162,22 +165,29 @@ Future<bool> showDripConfirm(
   return result ?? false;
 }
 
-/// Brief floating message: a glass pill that clears the floating nav.
-/// For UI that stays visible in the beta but has no backend yet (the social
-/// layer, Discover and search, sharing…): says so instead of pretending.
+/// For UI that stays visible in the beta but has no backend yet: says so
+/// instead of pretending.
 void showAfterBeta(BuildContext context, [String? feature]) {
   Haptics.tick();
   showDripToast(
     context,
     feature == null
-        ? 'This feature is coming after beta ✦'
-        : '$feature is coming after beta ✦',
+        ? "This isn't ready yet. It's coming after the beta."
+        : "$feature isn't ready yet. It's coming after the beta.",
   );
 }
 
-void showDripToast(BuildContext context, String message) {
+/// Brief floating message: a glass pill that clears the floating nav. With an
+/// [action] it stays a little longer, so there's time to take it.
+void showDripToast(
+  BuildContext context,
+  String message, {
+  String? action,
+  VoidCallback? onAction,
+}) {
   final m = ScaffoldMessenger.maybeOf(context);
   if (m == null) return;
+  final act = action != null && onAction != null;
   m
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -185,19 +195,93 @@ void showDripToast(BuildContext context, String message) {
         backgroundColor: Colors.transparent,
         elevation: 0,
         behavior: SnackBarBehavior.floating,
-        duration: const Duration(milliseconds: 2200),
+        duration: Duration(milliseconds: act ? 5000 : 2400),
+        // Flutter keeps a bar with an action up until it's closed.
+        persist: false,
         padding: EdgeInsets.zero,
         margin: EdgeInsets.fromLTRB(20, 0, 20, NavMetrics.extent(context) + 4),
         content: Glass(
           radius: 18,
           thickness: GlassThickness.regular,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          child: Text(
-            message.toUpperCase(),
-            textAlign: TextAlign.center,
-            style: AppText.mono(11, letterSpacing: 0.6),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            act ? 2 : 13,
+            act ? 6 : 18,
+            act ? 2 : 13,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  message,
+                  textAlign: act ? TextAlign.start : TextAlign.center,
+                  style: AppText.manrope(
+                    13.5,
+                    weight: FontWeight.w600,
+                    lineHeight: 19,
+                  ),
+                ),
+              ),
+              if (act) ...[
+                const SizedBox(width: 6),
+                TextAction(
+                  action,
+                  onTap: () {
+                    m.hideCurrentSnackBar();
+                    onAction();
+                  },
+                ),
+              ],
+            ],
           ),
         ),
       ),
     );
+}
+
+/// A word to tap, in the theme's accent: "See it", "Try again". The target is
+/// 48 px high whatever the text is.
+class TextAction extends StatelessWidget {
+  const TextAction(
+    this.label, {
+    super.key,
+    required this.onTap,
+    this.color,
+    this.size = 14,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12),
+  });
+  final String label;
+  final VoidCallback? onTap;
+  final Color? color;
+  final double size;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tap(
+      onTap: onTap,
+      semanticLabel: label,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+        child: Padding(
+          padding: padding,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: ExcludeSemantics(
+              child: Text(
+                label,
+                style: AppText.manrope(
+                  size,
+                  weight: FontWeight.w800,
+                  color: color ?? accentInk(context.palette),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

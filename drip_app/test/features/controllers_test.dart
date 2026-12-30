@@ -4,7 +4,9 @@ import 'package:drip/core/theme/drip_skin.dart';
 import 'package:drip/data/api/api_client.dart';
 import 'package:drip/data/mock/mock_content.dart';
 import 'package:drip/data/models/settings.dart';
+import 'package:drip/data/models/user.dart';
 import 'package:drip/data/providers.dart';
+import 'package:drip/data/repositories/social_repository.dart';
 import 'package:drip/data/repositories/account_repository.dart';
 import 'package:drip/data/repositories/outfit_repository.dart';
 import 'package:drip/features/bag/bag_controller.dart';
@@ -116,8 +118,9 @@ void main() {
     c.read(onboardingProvider.notifier)
       ..toggleMood('preppy')
       ..toggleGenre('Gorpcore')
-      ..setName('Taylor');
-    await c.read(sessionProvider.notifier).completeOnboarding();
+      ..setSizes(const Sizes(top: 'M', shoe: 8))
+      ..setSkin(tone: 'monk-7');
+    await c.read(sessionProvider.notifier).holdPicks();
     expect(c.read(sessionProvider).signedIn, isFalse);
     expect(c.read(localStoreProvider).prefsPending, isTrue);
 
@@ -130,7 +133,8 @@ void main() {
     final me = await c.read(accountRepositoryProvider).me();
     expect(me.onboardingPrefs['moods'], ['preppy']);
     expect(me.onboardingPrefs['genres'], ['Gorpcore']);
-    expect(me.onboardingPrefs['name'], 'Taylor');
+    expect(me.onboardingPrefs['sizes'], {'top': 'M', 'shoe': 'UK 8'});
+    expect(me.skinTone, 'monk-7');
     expect(me.styleTags, ['preppy', 'gorpcore']);
 
     await c.read(sessionProvider.notifier).logout();
@@ -154,16 +158,31 @@ void main() {
     expect(c.read(sessionProvider).signedIn, isFalse);
   });
 
-  test('following toggles', () async {
-    final c = await _container();
-    await c.read(followingSetProvider.future);
-    await c.read(followingSetProvider.notifier).toggle('lxna.fits');
-    expect(c.read(followingSetProvider).requireValue, contains('lxna.fits'));
-    await c.read(followingSetProvider.notifier).toggle('lxna.fits');
-    expect(
-      c.read(followingSetProvider).requireValue,
-      isNot(contains('lxna.fits')),
+  test('following toggles, a private account is asked first', () async {
+    final c = await _container(signedIn: true);
+    final open = (await c.read(userProvider('zayidk').future))!;
+    final closed = (await c.read(userProvider('ghost_tech').future))!;
+    final follow = c.read(followProvider.notifier);
+    expect(follow.of(open), FollowStatus.none);
+    expect(await follow.toggle(open), FollowStatus.accepted);
+    expect(await follow.toggle(open), FollowStatus.none);
+    expect(await follow.toggle(closed), FollowStatus.pending);
+  });
+
+  test('a refused follow goes back to how it was', () async {
+    SharedPreferences.setMockInitialValues({});
+    final c = ProviderContainer(
+      overrides: testOverrides(
+        await SharedPreferences.getInstance(),
+        signedIn: true,
+        social: _RefusingSocial(),
+      ),
     );
+    addTearDown(c.dispose);
+    final user = (await c.read(userProvider('zayidk').future))!;
+    final follow = c.read(followProvider.notifier);
+    await expectLater(follow.toggle(user), throwsA(isA<ApiException>()));
+    expect(follow.of(user), FollowStatus.none);
   });
 
   test('recent searches: add, de-dupe, cap, remove, persist', () async {
@@ -276,4 +295,10 @@ class _FailingOutfits extends MockOutfitRepository {
   @override
   Future<void> setSaved(String id, {required bool saved}) async =>
       throw const ApiException(500, 'boom');
+}
+
+class _RefusingSocial extends MockSocialRepository {
+  @override
+  Future<FollowStatus> follow(String handle) async =>
+      throw const ApiException(429, 'Slow down');
 }

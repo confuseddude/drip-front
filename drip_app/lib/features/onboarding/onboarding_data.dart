@@ -1,14 +1,19 @@
 import 'package:flutter/painting.dart';
 
-/// The choices offered by the onboarding flow (`Drip Onboarding.dc.html`).
+/// The choices offered by the onboarding flow and by Your style.
 
-class EraOption {
-  const EraOption(this.id, this.label, this.glow);
+/// A way of dressing, shown as a photo of someone dressed like it.
+class StyleOption {
+  const StyleOption(this.id, this.label, {this.genre});
+
+  /// Also the photo's name: `assets/onboarding/style-<id>.webp`.
   final String id;
   final String label;
 
-  /// The backdrop glow the flow fades to when this era is picked.
-  final Color glow;
+  /// Set when the feed knows this as a genre rather than a mood.
+  final String? genre;
+
+  String get image => 'assets/onboarding/style-$id.webp';
 }
 
 class ColourOption {
@@ -64,130 +69,174 @@ class BrandLook {
   final MarkFace face;
 }
 
+/// What someone usually pays for one piece.
+class SpendOption {
+  const SpendOption(this.upTo, this.big, this.small);
+
+  /// Saved as the budget: rupees for one piece.
+  final int upTo;
+  final String big;
+  final String small;
+}
+
 class FitOption {
-  const FitOption(this.id, this.label, this.desc, this.bar);
+  const FitOption(this.id, this.label, this.width);
   final String id;
   final String label;
-  final String desc;
 
-  /// The bar length (0–100) in the fit picker.
-  final int bar;
+  /// How wide the drawn tee is, 0–1.
+  final double width;
 }
 
 abstract final class OnboardingData {
-  static const eras = [
-    EraOption('y2k', 'Y2K', Color(0xFF48C8FF)),
-    EraOption('streetwear', 'Streetwear', Color(0xFFFF2020)),
-    EraOption('minimal', 'Minimal', Color(0xFFC2A882)),
-    EraOption('grunge', 'Grunge', Color(0xFF6B7048)),
-    EraOption('vintage', 'Vintage', Color(0xFFD2601F)),
-    EraOption('preppy', 'Preppy', Color(0xFF2F4BD6)),
-    EraOption('techwear', 'Techwear', Color(0xFF48C8FF)),
+  static const styles = [
+    StyleOption('streetwear', 'Streetwear'),
+    StyleOption('y2k', 'Y2K'),
+    StyleOption('minimal', 'Minimal'),
+    StyleOption('indo-western', 'Desi fusion', genre: 'Desi fusion'),
+    StyleOption('vintage', 'Vintage'),
+    StyleOption('athleisure', 'Athleisure', genre: 'Athleisure'),
+    StyleOption('grunge', 'Grunge'),
+    StyleOption('preppy', 'Preppy'),
+    StyleOption('techwear', 'Techwear'),
   ];
 
-  static const genres = [
-    'Quiet luxury',
-    'Gorpcore',
-    'Indie sleaze',
-    'Old money',
-    'Dark academia',
-    'Coquette',
-    'Boho',
-    'Athleisure',
-    'Workwear',
-    'Desi fusion',
-    'Skater',
-    'Cottagecore',
-    'Balletcore',
-    'Avant-garde',
+  /// Names for the picks in a mood/genre pair, in the order they're offered,
+  /// then any genres only older versions asked about.
+  static List<String> styleLabels(Set<String> moods, Set<String> genres) => [
+    for (final s in styles)
+      if (s.genre == null ? moods.contains(s.id) : genres.contains(s.genre))
+        s.label,
+    ...olderGenres(genres),
   ];
 
-  /// Genres that sit naturally with each era: what "more like you" offers
-  /// once eras are picked.
-  static const eraGenres = {
-    'y2k': ['Coquette', 'Indie sleaze', 'Balletcore'],
-    'streetwear': ['Skater', 'Athleisure', 'Gorpcore'],
-    'minimal': ['Quiet luxury', 'Old money'],
-    'grunge': ['Indie sleaze', 'Dark academia', 'Skater'],
-    'vintage': ['Old money', 'Boho', 'Cottagecore', 'Desi fusion'],
-    'preppy': ['Old money', 'Dark academia', 'Quiet luxury'],
-    'techwear': ['Gorpcore', 'Avant-garde', 'Workwear'],
-  };
-
-  /// Up to six genres for [eras], in the order the eras are offered.
-  static List<String> suggestedGenres(Set<String> eras) {
-    final out = <String>[];
-    for (final e in OnboardingData.eras) {
-      if (!eras.contains(e.id)) continue;
-      for (final g in eraGenres[e.id] ?? const <String>[]) {
-        if (!out.contains(g)) out.add(g);
-      }
-    }
-    return out.take(6).toList();
-  }
-
-  static const genreImages = [
-    'scene_editorial',
-    'piece_shell_jacket',
-    'create_preview',
-    'scene_campus',
-    'discover_gray_overcoat',
-    'discover_pastel_shock',
-    'story_lxnafits',
-    'shoot_cobalt_oversized',
-    'piece_bomber',
-    'story_parismoto',
-    'profile_fit_2',
-    'wardrobe_vintage_hoodie',
-    'scene_studio',
-    'scene_metaverse',
-  ];
-
-  static const genreDescriptions = [
-    'Soft neutrals, zero logos.',
-    'Trail-ready shells, city-proof.',
-    'Flash-lit, messy, unbothered.',
-    'Polo, loafers, inherited calm.',
-    'Tweed, libraries, dim light.',
-    'Bows, lace and soft pinks.',
-    'Flowy, earthy, festival-ready.',
-    'Gym fit that skips the gym.',
-    'Heavy canvas, honest stitching.',
-    'Kurta cuts meet street fits.',
-    'Baggy, scuffed, board-ready.',
-    'Linen, florals, slow mornings.',
-    'Wraps, tulle, pointe-soft.',
-    'Rules optional, shapes loud.',
+  /// Genres picked in an older version that aren't offered any more.
+  static List<String> olderGenres(Set<String> genres) => [
+    for (final g in genres)
+      if (!styles.any((s) => s.genre == g)) g,
   ];
 
   static const colours = [
+    ColourOption('jet', 'Black', 0xFF15161C),
     ColourOption('cream', 'Cream', 0xFFE8DFC8),
-    ColourOption('red', 'Drip Red', 0xFFFF2020),
-    ColourOption('cyan', 'Future Cyan', 0xFF48C8FF),
-    ColourOption('jet', 'Jet', 0xFF15161C),
-    ColourOption('olive', 'Olive', 0xFF6B7048),
     ColourOption('sand', 'Sand', 0xFFC2A882),
-    ColourOption('cobalt', 'Cobalt', 0xFF2F4BD6),
-    ColourOption('blush', 'Blush', 0xFFE9B8B8),
+    ColourOption('olive', 'Olive', 0xFF6B7048),
     ColourOption('forest', 'Forest', 0xFF24513A),
-    ColourOption('plum', 'Plum', 0xFF5A2A4F),
-    ColourOption('burnt', 'Burnt Orange', 0xFFD2601F),
+    ColourOption('cobalt', 'Cobalt', 0xFF2F4BD6),
+    ColourOption('cyan', 'Sky', 0xFF48C8FF),
     ColourOption('lilac', 'Lilac', 0xFFB9A6E8),
+    ColourOption('plum', 'Plum', 0xFF5A2A4F),
+    ColourOption('blush', 'Blush', 0xFFE9B8B8),
+    ColourOption('red', 'Red', 0xFFFF2020),
+    ColourOption('burnt', 'Orange', 0xFFD2601F),
   ];
 
-  static const _warm = {'cream', 'red', 'olive', 'sand', 'blush', 'burnt'};
+  static String? colourName(String id) =>
+      colours.where((c) => c.id == id).firstOrNull?.name;
+
+  /// The Monk Skin Tone scale: ten tones from lightest to deepest, made by
+  /// Dr Ellis Monk so that darker and South Asian skin isn't an afterthought
+  /// (skintone.google, open to use).
+  static const skinTones = [
+    0xFFF6EDE4,
+    0xFFF3E7DB,
+    0xFFF7EAD0,
+    0xFFEADABA,
+    0xFFD7BD96,
+    0xFFA07E56,
+    0xFF825C43,
+    0xFF604134,
+    0xFF3A312A,
+    0xFF292420,
+  ];
+
+  /// 1–10 for `monk-1`…`monk-10`, or null.
+  static int? toneDepth(String? id) {
+    final n = int.tryParse((id ?? '').replaceFirst('monk-', ''));
+    return n == null || n < 1 || n > 10 ? null : n;
+  }
+
+  /// The colour season (a `GET /colour/seasons` id) a tone and undertone point
+  /// to. A starting guess from the usual colour-theory chart, not an analysis:
+  /// the user can change it in Colour Theory.
+  static String? seasonFor(String? tone, String? undertone) {
+    final d = toneDepth(tone);
+    if (d == null || undertone == null) return null;
+    return switch (undertone) {
+      'warm' when d <= 3 => 'spring-light',
+      'warm' when d <= 5 => 'spring-warm',
+      'warm' when d == 6 => 'autumn-warm',
+      'warm' => 'autumn-deep',
+      'cool' when d <= 3 => 'summer-cool',
+      'cool' when d <= 5 => 'winter-true',
+      'cool' when d <= 7 => 'winter-cool',
+      'cool' => 'winter-deep',
+      _ when d <= 3 => 'summer-soft',
+      _ when d <= 6 => 'autumn-soft',
+      _ => 'winter-bright',
+    };
+  }
+
+  /// Name and a few shades of each season [seasonFor] can give, from the
+  /// server's own palettes.
+  static const seasons = <String, (String, List<int>)>{
+    'spring-light': (
+      'Light Spring',
+      [0xFFFFAA85, 0xFFFDE047, 0xFF86EFAC, 0xFF67E8F9, 0xFFF472B6],
+    ),
+    'spring-warm': (
+      'Warm Spring',
+      [0xFFFF6F59, 0xFFF5B700, 0xFF7AC74F, 0xFF2FC3B2, 0xFFC68954],
+    ),
+    'autumn-warm': (
+      'Warm Autumn',
+      [0xFFB5541A, 0xFFD3A02C, 0xFF6B6B2A, 0xFF3F5B39, 0xFF5A3A22],
+    ),
+    'autumn-deep': (
+      'Deep Autumn',
+      [0xFFC46210, 0xFF8B3A1C, 0xFFA0522D, 0xFF2D382A, 0xFF5C2C16],
+    ),
+    'autumn-soft': (
+      'Soft Autumn',
+      [0xFFC49A76, 0xFFBA8759, 0xFF9D6B53, 0xFF6B7158, 0xFFD9C3B0],
+    ),
+    'summer-cool': (
+      'Cool Summer',
+      [0xFFA9C6D8, 0xFFB7A6D9, 0xFFD69AA6, 0xFF8FBFAE, 0xFFA8547A],
+    ),
+    'summer-soft': (
+      'Soft Summer',
+      [0xFF8F9CA6, 0xFFB49EA7, 0xFFBC987E, 0xFF708090, 0xFFD1C2BA],
+    ),
+    'winter-true': (
+      'True Winter',
+      [0xFFC8102E, 0xFF1B3F8B, 0xFF00693E, 0xFFFFFFFF, 0xFFC6017E],
+    ),
+    'winter-cool': (
+      'Cool Winter',
+      [0xFFC8102E, 0xFF1B3F8B, 0xFF00693E, 0xFFFFFFFF, 0xFFC6017E],
+    ),
+    'winter-deep': (
+      'Deep Winter',
+      [0xFF8B1E3F, 0xFF38184C, 0xFF0B3C49, 0xFFDDE2E5, 0xFF4A0E17],
+    ),
+    'winter-bright': (
+      'Bright Winter',
+      [0xFFE0115F, 0xFF0047AB, 0xFF00A86B, 0xFFFFFFFF, 0xFF8A2BE2],
+    ),
+  };
 
   static const clothes = [
-    ('TOPS', ['Graphic tees', 'Shirts', 'Hoodies', 'Knitwear', 'Crop tops']),
+    ('Tops', ['Graphic tees', 'Shirts', 'Hoodies', 'Knitwear', 'Crop tops']),
     (
-      'BOTTOMS',
+      'Bottoms',
       ['Cargos', 'Baggy denim', 'Tailored trousers', 'Skirts', 'Shorts'],
     ),
     (
-      'LAYERS',
+      'Layers',
       ['Bombers', 'Overcoats', 'Puffers', 'Leather jackets', 'Blazers'],
     ),
-    ('FOOTWEAR', ['Sneakers', 'Boots', 'Loafers', 'Chunky soles', 'Sandals']),
+    ('Shoes', ['Sneakers', 'Boots', 'Loafers', 'Chunky soles', 'Sandals']),
   ];
 
   static const accessories = [
@@ -205,46 +254,24 @@ abstract final class OnboardingData {
     'Gloves',
   ];
 
+  /// Labels whose clothes are in Drip, for when `GET /meta` can't say.
   static const brands = [
-    'Nike',
-    'Adidas',
-    'Zara',
-    'H&M',
-    'Uniqlo',
-    'Levi’s',
-    'Puma',
-    'New Balance',
-    'Bewakoof',
     'Snitch',
-    'Fabindia',
-    'Thrifted',
-    'Indie labels',
-    'Sneaker drops',
+    'Powerlook',
+    'Urban Monkey',
+    'Nobero',
+    'Bluorng',
+    'Almost Gods',
+    'Huemn',
+    'Six5Six',
+    'Jaywalking',
+    'NorBlackNorWhite',
+    'Rare Rabbit',
+    'The Bear House',
+    'The Pant Project',
+    'XYXX',
   ];
 
-  static const brandSubs = [
-    'Sport',
-    'Street',
-    'High street',
-    'Everyday',
-    'Basics',
-    'Denim',
-    'Sport',
-    'Dad shoes',
-    'Graphic tees',
-    'Menswear',
-    'Handloom',
-    'Second hand',
-    'Small batch',
-    'Limited drops',
-  ];
-
-  /// How each label's tile looks: filled edge to edge in the label's own
-  /// colour, with its logo (Simple Icons, where one exists) or a type mark
-  /// set in Drip's faces. The type marks are Drip's treatment of the name,
-  /// not imitations of anyone's logo; the categories take Drip's palette.
-  /// Drop an official SVG in `assets/brands/` and give it a [BrandLook.logo]
-  /// to swap one in.
   static const brandLooks = <String, BrandLook>{
     'Nike': BrandLook(
       0xFFF36F21,
@@ -312,6 +339,121 @@ abstract final class OnboardingData {
       mark: 'fabindia',
       face: MarkFace.light,
     ),
+    'Powerlook': BrandLook(
+      0xFF15161C,
+      0xFFF4F1EA,
+      mark: 'POWER\nLOOK',
+      face: MarkFace.poster,
+    ),
+    'Urban Monkey': BrandLook(
+      0xFFFFC629,
+      0xFF15161C,
+      mark: 'URBAN\nMONKEY',
+      face: MarkFace.poster,
+    ),
+    'Nobero': BrandLook(
+      0xFF24513A,
+      0xFFF4F1EA,
+      mark: 'nobero',
+      face: MarkFace.round,
+    ),
+    'Bluorng': BrandLook(
+      0xFFF2682A,
+      0xFF101B4D,
+      mark: 'BLUORNG',
+      face: MarkFace.heavy,
+    ),
+    'Almost Gods': BrandLook(
+      0xFFEDE6D8,
+      0xFF15161C,
+      mark: 'ALMOST\nGODS',
+      face: MarkFace.spaced,
+    ),
+    'Huemn': BrandLook(
+      0xFF2F4BD6,
+      0xFFF4F1EA,
+      mark: 'HUEMN',
+      face: MarkFace.heavy,
+    ),
+    'Six5Six': BrandLook(
+      0xFFD7FF3A,
+      0xFF15161C,
+      mark: '6 5 6',
+      face: MarkFace.poster,
+    ),
+    'Jaywalking': BrandLook(
+      0xFFF4F4F2,
+      0xFF15161C,
+      mark: 'jaywalking',
+      face: MarkFace.heavy,
+    ),
+    'NorBlackNorWhite': BrandLook(
+      0xFFE86AA6,
+      0xFF1E1530,
+      mark: 'nor black\nnor white',
+      face: MarkFace.heavy,
+    ),
+    'Rare Rabbit': BrandLook(
+      0xFF1C2A4A,
+      0xFFE9DCC0,
+      mark: 'RARE\nRABBIT',
+      face: MarkFace.spaced,
+    ),
+    'The Bear House': BrandLook(
+      0xFF6B4A32,
+      0xFFF6EBDD,
+      mark: 'the bear\nhouse',
+      face: MarkFace.round,
+    ),
+    'The Pant Project': BrandLook(
+      0xFFC2A882,
+      0xFF2A2219,
+      mark: 'the pant\nproject',
+      face: MarkFace.light,
+    ),
+    'XYXX': BrandLook(
+      0xFFE5E3DE,
+      0xFFD4281F,
+      mark: 'XYXX',
+      face: MarkFace.poster,
+    ),
+    'Cord': BrandLook(
+      0xFF9C6B4E,
+      0xFFF6EBDD,
+      mark: 'cord',
+      face: MarkFace.light,
+    ),
+    'Offduty': BrandLook(
+      0xFFF2C4CE,
+      0xFF15161C,
+      mark: 'offduty',
+      face: MarkFace.round,
+    ),
+    // Store apps, on the same kind of tile.
+    'Myntra': BrandLook(
+      0xFFF13A72,
+      0xFFFFFFFF,
+      mark: 'myntra',
+      face: MarkFace.heavy,
+    ),
+    'AJIO': BrandLook(
+      0xFF2C4152,
+      0xFFFFFFFF,
+      mark: 'AJIO',
+      face: MarkFace.spaced,
+    ),
+    'Amazon': BrandLook(
+      0xFFFF9900,
+      0xFF15161C,
+      mark: 'amazon',
+      face: MarkFace.heavy,
+    ),
+    'Tata CLiQ': BrandLook(
+      0xFF15161C,
+      0xFFF4F1EA,
+      mark: 'TATA\nCLiQ',
+      face: MarkFace.heavy,
+    ),
     'Thrifted': BrandLook(
       0xFFC2A882, // Drip sand
       0xFF2A2219,
@@ -332,11 +474,40 @@ abstract final class OnboardingData {
     ),
   };
 
-  static const fits = [
-    FitOption('oversized', 'Oversized', 'Dropped shoulders', 92),
-    FitOption('regular', 'Regular', 'True to size', 70),
-    FitOption('slim', 'Tailored', 'Close to the body', 48),
+  /// Tiles for names without a [brandLooks] entry, so a new label from the
+  /// server still looks like it belongs.
+  static const _spareLooks = [
+    BrandLook(0xFF24395C, 0xFFF4F1EA),
+    BrandLook(0xFFE9E2D6, 0xFF15161C, face: MarkFace.spaced),
+    BrandLook(0xFFB5532A, 0xFFF6EBDD, face: MarkFace.round),
+    BrandLook(0xFF6B7048, 0xFFF4F1EA, face: MarkFace.poster),
+    BrandLook(0xFFB9A6E8, 0xFF1E1530),
+    BrandLook(0xFF15161C, 0xFFF4F1EA, face: MarkFace.light),
   ];
+
+  static BrandLook lookFor(String name) {
+    final known = brandLooks[name];
+    if (known != null) return known;
+    final n = name.codeUnits.fold<int>(0, (a, c) => a + c);
+    return _spareLooks[n % _spareLooks.length];
+  }
+
+  static const spends = [
+    SpendOption(1000, '₹1,000', 'and under'),
+    SpendOption(2500, '₹2,500', 'or so'),
+    SpendOption(5000, '₹5,000', 'if it’s good'),
+    SpendOption(budgetMax, 'No limit', 'when it’s right'),
+  ];
+
+  static const fits = [
+    FitOption('oversized', 'Oversized', 1),
+    FitOption('regular', 'Regular', 0.78),
+    FitOption('slim', 'Fitted', 0.58),
+  ];
+
+  static const topSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+  static final waists = [for (var w = 24; w <= 46; w += 2) w];
+  static final shoes = [for (var s = 3; s <= 13; s++) s];
 
   static const budgetMin = 500;
   static const budgetMax = 15000;
@@ -345,24 +516,5 @@ abstract final class OnboardingData {
   static double luminance(int hex) {
     final r = (hex >> 16) & 0xFF, g = (hex >> 8) & 0xFF, b = hex & 0xFF;
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  }
-
-  /// Warm vs cool, used to name the colour season on the ticket.
-  static bool isWarm(String id, int hex) {
-    if (_warm.contains(id)) return true;
-    if (colours.any((c) => c.id == id)) return false;
-    final r = (hex >> 16) & 0xFF, g = (hex >> 8) & 0xFF, b = hex & 0xFF;
-    final rf = r / 255, gf = g / 255, bf = b / 255;
-    final mx = [rf, gf, bf].reduce((a, b) => a > b ? a : b);
-    final mn = [rf, gf, bf].reduce((a, b) => a < b ? a : b);
-    if (mx == mn) return true;
-    final d = mx - mn;
-    var h = mx == rf
-        ? ((gf - bf) / d) % 6
-        : mx == gf
-        ? (bf - rf) / d + 2
-        : (rf - gf) / d + 4;
-    h = (h * 60 + 360) % 360;
-    return h < 70 || h > 330;
   }
 }

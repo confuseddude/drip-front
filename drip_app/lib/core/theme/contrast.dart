@@ -17,7 +17,8 @@ double contrastRatio(Color a, Color b) {
 /// untouched, so a theme's own colour is only changed when it has to be.
 Color ensureContrast(Color fg, Color bg, {double minRatio = 3}) {
   if (contrastRatio(fg, bg) >= minRatio) return fg;
-  final pole = contrastRatio(const Color(0xFFFFFFFF), bg) >=
+  final pole =
+      contrastRatio(const Color(0xFFFFFFFF), bg) >=
           contrastRatio(const Color(0xFF000000), bg)
       ? const Color(0xFFFFFFFF)
       : const Color(0xFF000000);
@@ -27,6 +28,10 @@ Color ensureContrast(Color fg, Color bg, {double minRatio = 3}) {
   }
   return pole;
 }
+
+/// The theme's accent as body-size text on its cards and grounds (4.5:1).
+Color accentInk(DripPalette p) =>
+    ensureContrast(p.accent, AppColors.elevated, minRatio: 4.5);
 
 /// A hairline edge in [edge]'s hue that stays at least [minRatio] against
 /// [bg]: the softest blend of [edge] (never fainter than [minAlpha]) that

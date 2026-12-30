@@ -7,39 +7,145 @@ import 'package:go_router/go_router.dart';
 import '../../core/motion.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/brand.dart';
+import '../../core/widgets/drip_image.dart';
+import '../../core/widgets/overlays.dart';
 import '../../core/widgets/tap.dart';
-import '../../core/widgets/top_bar.dart';
 import '../../data/providers.dart';
+import '../auth/sign_in_screen.dart';
+import '../home/feed_controller.dart';
 import '../session/session_controller.dart';
-import 'onboarding_data.dart';
-import 'onboarding_steps.dart';
+import 'first_fits.dart';
+import 'model_photos.dart';
 import 'onboarding_widgets.dart';
+import 'question_steps.dart';
+import 'taste.dart';
 
-/// The onboarding, in the order a stylist would ask: who we're dressing,
-/// what they wear, the colours they reach for, where they're going, the
-/// labels they trust. The name prints the ticket; one tap with Google saves it.
-enum _Step { welcome, dressFor, eras, colours, labels, name, build, ticket }
+/// Onboarding, one idea a screen.
+///
+/// Four picture questions first (about twenty seconds, and enough to show the
+/// user their taste taking shape), then sign-in to keep them, then the ones
+/// that need an account or more patience, then the first fits. Asking for
+/// Google before any of that asks for something before giving anything;
+/// leaving it to the end throws a minute of answers at a wall.
+enum OnboardStep {
+  welcome,
+  who('WHO ARE WE DRESSING?', 'Sets whose clothes lead your feed.'),
+  style('HOW DO YOU DRESS?', 'Tap everything you’d actually wear out.'),
+  colours('YOUR COLOURS', 'Tap to love it. Tap again to ban it for good.'),
+  occasions('WHERE TO?', 'Pick what you get dressed for most.'),
+  keep,
+  brands('WHO DO YOU WEAR?', 'Fits with these come up first.'),
+  spend('ONE PIECE, HOW MUCH?', 'What you’re usually fine paying.'),
+  apps(
+    'WHERE DO YOU SHOP?',
+    'Fits you can buy there come up more, and pieces open in the store’s '
+        'app when you have it.',
+  ),
+  sizes(
+    'YOUR SIZE',
+    'How it sits shapes your feed. The sizes shape your model when you try '
+        'things on.',
+  ),
+  skin(
+    'YOUR SKIN TONE',
+    'Some shades light you up, some wash you out. Tap the one closest to '
+        'you and we’ll work out which.',
+  ),
+  photos(
+    'SEE IT ON YOU',
+    'Add a photo and you can try any fit on before you buy it. Without one, '
+        'Drip still works, just not on you.',
+  ),
+  fits;
 
-/// Steps saved by earlier versions of the flow, mapped onto this one so a
-/// relaunch mid-onboarding still resumes close to where the user was.
-const _legacySteps = {
-  'statement': _Step.dressFor,
-  'intro': _Step.dressFor,
-  'clothes': _Step.labels,
-  'acc': _Step.labels,
-  // Occasions left onboarding (they're picked in Your style now).
-  'occasions': _Step.labels,
-  'brands': _Step.labels,
-  'fit': _Step.name,
-  // The selfie left onboarding (it's taken in the Selfie Coordinator now).
-  'selfie': _Step.name,
-  'join': _Step.ticket,
-};
+  const OnboardStep([this.title = '', this.body = '']);
+  final String title;
+  final String body;
 
-/// The whole pre-sign-in journey as one screen. Picks are saved on the device
-/// as they're made (temporary onboarding state) and reach the account only
-/// when the user saves their Drip. The
-/// step reached is saved too, so a relaunch picks up where the user left off.
+  bool get isQuestion => title.isNotEmpty;
+
+  static const questions = [
+    who, style, colours, occasions, //
+    brands, spend, apps, sizes, skin, photos,
+  ];
+
+  /// Asked before there's an account.
+  static const taste = [who, style, colours, occasions];
+
+  /// Where someone who was part-way through an older version picks up.
+  static const _older = {
+    'dressFor': who,
+    'gender': who,
+    'eras': style,
+    'genres': style,
+    'labels': keep,
+    'fit': keep,
+    'clothes': keep,
+    'accessories': keep,
+    'budget': keep,
+    'selfie': keep,
+    'name': keep,
+    'build': keep,
+    'ticket': keep,
+    'join': keep,
+  };
+
+  static OnboardStep? parse(String? name) =>
+      values.where((s) => s.name == name).firstOrNull ?? _older[name];
+}
+
+/// Where a signed-in user lands from the sign-in: it waits for the account,
+/// then opens the rest of onboarding (new), asks about picks that clash with
+/// saved ones, or gets out of the way (returning).
+class StartScreen extends ConsumerStatefulWidget {
+  const StartScreen({super.key});
+
+  @override
+  ConsumerState<StartScreen> createState() => _StartScreenState();
+}
+
+class _StartScreenState extends ConsumerState<StartScreen> {
+  bool _left = false;
+
+  void _home() {
+    if (_left) return;
+    _left = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.go('/home');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = ref.watch(picksSyncProvider);
+    if (sync == PicksSync.syncing) return const _Moment();
+    if (sync == PicksSync.conflict) return const SavedPicksScreen();
+    if (!ref.watch(localStoreProvider).firstRunPending) {
+      _home();
+      return const _Moment();
+    }
+    return const OnboardingFlow();
+  }
+}
+
+/// Between Google and the app: a second, usually.
+class _Moment extends StatelessWidget {
+  const _Moment();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.base,
+    body: Center(
+      child: Semantics(
+        label: 'Opening your Drip',
+        child: const DripWordmark(height: 96),
+      ),
+    ),
+  );
+}
+
 class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({super.key});
 
@@ -48,830 +154,553 @@ class OnboardingFlow extends ConsumerStatefulWidget {
 }
 
 class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
-  static const _steps = _Step.values;
+  /// A one-tap answer stays on screen this long before the next question.
+  static const _beat = Duration(milliseconds: 260);
 
-  int _step = 0;
+  late final bool _signedIn = ref.read(sessionProvider).signedIn;
+  late OnboardStep _step = _resume();
   int _dir = 1;
+  Timer? _next;
 
-  /// The step before this one: arriving at the ticket straight from the
-  /// build beat, the printed ticket stays where it is.
-  _Step? _from;
-  double _prog = 0;
-  Color _glow = AppColors.red;
-  String? _toast;
-  bool _signingIn = false;
+  /// Picks up where they left off, on whichever side of the sign-in that is.
+  OnboardStep _resume() {
+    final saved = OnboardStep.parse(
+      ref.read(localStoreProvider).onboardingStep,
+    );
+    if (saved == null) return _signedIn ? OnboardStep.who : OnboardStep.welcome;
+    final asked = ref.read(onboardingProvider).gender != null;
+    if (saved.index > OnboardStep.who.index && !asked) return OnboardStep.who;
+    if (_signedIn) {
+      if (saved == OnboardStep.welcome) return OnboardStep.who;
+      return saved == OnboardStep.keep ? OnboardStep.brands : saved;
+    }
+    return saved.index > OnboardStep.keep.index ? OnboardStep.keep : saved;
+  }
 
-  /// The camera or gallery is open.
-
-  /// True for a beat after the step changes: taps landing mid-transition are
-  /// dropped so a quick double-tap can't skip a screen.
-  bool _moving = false;
-
-  Timer? _buildTimer;
-  Timer? _toastTimer;
-  Timer? _resumeTimer;
-  Timer? _movingTimer;
-  Timer? _advanceTimer;
-  late final AppLifecycleListener _lifecycle;
-  late final TextEditingController _name;
-
-  _Step get _id => _steps[_step];
+  List<OnboardStep> get _steps => [
+    for (final s in OnboardStep.values)
+      if (_signedIn
+          ? s != OnboardStep.welcome && s != OnboardStep.keep
+          : s.index <= OnboardStep.keep.index)
+        s,
+  ];
 
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(text: ref.read(onboardingProvider).name);
-    // Resume where the user left off. The "building" beat isn't a place to
-    // land on, so a relaunch there reopens the name step instead.
-    final saved = ref.read(localStoreProvider).onboardingStep;
-    final at =
-        _Step.values.where((s) => s.name == saved).firstOrNull ??
-        _legacySteps[saved];
-    if (at != null) _step = (at == _Step.build ? _Step.name : at).index;
-    // Never resume past a required answer that's missing (picks cleared or
-    // unreadable): land on that question instead.
-    final picks = ref.read(onboardingProvider);
-    for (final (step, ok) in [
-      (_Step.dressFor, picks.gender != null),
-      (_Step.eras, picks.moodIds.isNotEmpty),
-      (_Step.colours, picks.paletteIds.isNotEmpty),
-    ]) {
-      if (!ok && _step > step.index) {
-        _step = step.index;
-        break;
-      }
+    // Resumed right at the sign-in (an older version could leave someone
+    // there): their answers have to be waiting for the account.
+    if (_step == OnboardStep.keep) {
+      unawaited(ref.read(sessionProvider.notifier).holdPicks());
     }
-    for (final e in OnboardingData.eras) {
-      if (picks.moodIds.contains(e.id)) {
-        _glow = e.glow;
-        break;
-      }
-    }
-    // Back from Google's page without a session (closed, or cancelled): give
-    // the deep link a moment to land, then let the user try again.
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (!_signingIn) return;
-        _resumeTimer?.cancel();
-        _resumeTimer = Timer(const Duration(seconds: 3), () {
-          if (mounted && !ref.read(sessionProvider).signedIn) {
-            setState(() => _signingIn = false);
-          }
-        });
-      },
-    );
   }
 
   @override
   void dispose() {
-    _buildTimer?.cancel();
-    _toastTimer?.cancel();
-    _resumeTimer?.cancel();
-    _movingTimer?.cancel();
-    _advanceTimer?.cancel();
-    _lifecycle.dispose();
-    _name.dispose();
+    _next?.cancel();
     super.dispose();
   }
 
-  // ───────────────────────────────────────────────────────────── navigation
-
-  /// Holds off further navigation until the current move has settled.
-  void _lock() {
-    _moving = true;
-    _movingTimer?.cancel();
-    _movingTimer = Timer(_settle, () => _moving = false);
-  }
-
-  void _go(int n) {
-    _buildTimer?.cancel();
-    _toastTimer?.cancel();
-    _advanceTimer?.cancel();
-    _lock();
+  void _goTo(OnboardStep s) {
+    _next?.cancel();
     setState(() {
-      _dir = n >= _step ? 1 : -1;
-      _from = _id;
-      _step = n.clamp(0, _steps.length - 1);
-      _prog = 0;
-      _toast = null;
-      // Leaving the last step while Google is open: the wait belongs to that
-      // step's button, not the next one's.
-      _signingIn = false;
+      _dir = s.index > _step.index ? 1 : -1;
+      _step = s;
     });
-    if (_id != _Step.build) {
-      unawaited(ref.read(localStoreProvider).setOnboardingStep(_id.name));
-    }
-    if (_id == _Step.build) {
-      _buildTimer = Timer.periodic(const Duration(milliseconds: 45), (t) {
-        final p = _prog + 1.7;
-        if (p >= 100) {
-          t.cancel();
-          setState(() => _prog = 100);
-          Timer(const Duration(milliseconds: 650), () {
-            if (mounted && _id == _Step.build) _go(_step + 1);
-          });
-        } else {
-          setState(() => _prog = p);
-        }
-      });
+    unawaited(ref.read(localStoreProvider).setOnboardingStep(s.name));
+    if (s == OnboardStep.keep) {
+      unawaited(ref.read(sessionProvider.notifier).holdPicks());
     }
   }
 
-  /// Back one step. The "building" beat is skipped on the way back: it only
-  /// plays going forward, so back from the ticket lands on the name.
+  void _forward() {
+    if (!mounted) return;
+    final steps = _steps;
+    final i = steps.indexOf(_step);
+    if (i < steps.length - 1) _goTo(steps[i + 1]);
+  }
+
+  /// One tap answers the question: show it landing, then move on.
+  void _forwardSoon() {
+    _next?.cancel();
+    _next = Timer(Motion.dur(context, _beat), _forward);
+  }
+
+  bool get _canGoBack => _step != OnboardStep.fits && _steps.indexOf(_step) > 0;
+
   void _back() {
-    if (_moving || _step == 0 || _id == _Step.build) return;
-    final to = _step - 1;
-    _go(_steps[to] == _Step.build ? to - 1 : to);
-  }
-
-  /// A short note in the footer, right above the button it's about.
-  void _say(String text) {
-    _toastTimer?.cancel();
+    if (!_canGoBack) return;
     Haptics.tick();
-    setState(() => _toast = text);
-    _toastTimer = Timer(const Duration(milliseconds: 2400), () {
-      if (mounted) setState(() => _toast = null);
-    });
+    final steps = _steps;
+    _goTo(steps[steps.indexOf(_step) - 1]);
   }
 
-  /// A name is two letters or more (in any script), not just punctuation.
-  static bool _named(OnboardingState p) =>
-      _letter.allMatches(p.name).length >= 2;
-  static final _letter = RegExp(r'\p{L}', unicode: true);
-
-  // ────────────────────────────────────────────────────────────── actions
-
-  /// "Dress me for" is one tap: the pick shows, then the flow moves on by
-  /// itself. Changing the pick before it does restarts the beat.
-  void _dressFor(String gender) {
-    ref.read(onboardingProvider.notifier).setGender(gender);
-    _advanceTimer?.cancel();
-    _advanceTimer = Timer(const Duration(milliseconds: 420), () {
-      if (mounted && _id == _Step.dressFor && !_moving) _go(_step + 1);
-    });
-  }
-
-  Future<void> _primary() async {
-    // A tap landing while the step is still changing was meant for the old
-    // step's button: drop it, so one action never runs twice.
-    if (_moving) return;
-    final picks = ref.read(onboardingProvider);
-    switch (_id) {
-      case _Step.dressFor when picks.gender == null:
-        return _say('Tap the one that fits');
-      case _Step.eras when picks.moodIds.isEmpty:
-        return _say('Tap an era, or hit Surprise me');
-      case _Step.colours when picks.paletteIds.isEmpty:
-        return _say('Tap a colour above to add it');
-      case _Step.name when !_named(picks):
-        return _say(
-          picks.name.trim().isEmpty
-              ? 'Type your first name above'
-              : 'Your name needs two letters or more',
-        );
-      case _Step.ticket:
-        return _google(picks);
-      default:
-        _go(_step + 1);
-    }
-  }
-
-  static const _settle = Duration(milliseconds: 350);
-
-  Future<void> _google(OnboardingState picks) async {
-    // The ticket needs a name; take the user to the field rather than
-    // leaving them stuck here (possible after a relaunch).
-    if (!_named(picks)) {
-      _go(_Step.name.index);
-      return _say('Add your name to finish your ticket');
-    }
+  Future<void> _sendPhotos() async {
     Haptics.commit();
-    setState(() => _signingIn = true);
-    final session = ref.read(sessionProvider.notifier);
-    try {
-      await session.completeOnboarding();
-      await session.signInWithGoogle();
-      // The session arrives through the deep link; the router then moves on.
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _signingIn = false);
-      _say("Couldn't open Google sign-in. Try again.");
+    if (await ref.read(modelPhotosProvider.notifier).send() && mounted) {
+      _forward();
     }
   }
 
-  /// The secondary button: "I already have an account" on the welcome.
-  void _alt() {
-    if (_moving) return;
-    switch (_id) {
-      case _Step.welcome:
-        _lock();
-        context.push('/signin');
+  Future<void> _enter({String? fitId}) async {
+    Haptics.commit();
+    await ref.read(sessionProvider.notifier).finishOnboarding();
+    if (!mounted) return;
+    context.go(
+      fitId == null ? '/scroll' : '/scroll?id=${Uri.encodeComponent(fitId)}',
+    );
+  }
+
+  bool _answered(OnboardingState p) => switch (_step) {
+    OnboardStep.who => p.gender != null,
+    OnboardStep.style => p.styleTags.isNotEmpty,
+    OnboardStep.colours => p.paletteIds.isNotEmpty || p.avoidIds.isNotEmpty,
+    OnboardStep.occasions => p.occasions.isNotEmpty,
+    OnboardStep.brands => p.brands.isNotEmpty,
+    OnboardStep.spend => p.budgetSet,
+    OnboardStep.apps => p.shoppingApps.isNotEmpty,
+    OnboardStep.sizes => !p.sizes.isEmpty || p.fit != 'regular',
+    OnboardStep.skin => p.skinTone != null,
+    _ => false,
+  };
+
+  Widget _body() => switch (_step) {
+    OnboardStep.who => WhoStep(onPicked: _forwardSoon),
+    OnboardStep.style => const StyleStep(),
+    OnboardStep.colours => const ColoursStep(),
+    OnboardStep.occasions => const OccasionsStep(),
+    OnboardStep.brands => const BrandsStep(),
+    OnboardStep.spend => SpendStep(onPicked: _forwardSoon),
+    OnboardStep.apps => const AppsStep(),
+    OnboardStep.sizes => const SizesStep(),
+    OnboardStep.skin => const SkinStep(),
+    OnboardStep.photos => const ModelPhotosForm(),
+    _ => const SizedBox.shrink(),
+  };
+
+  Widget _screen() {
+    switch (_step) {
+      case OnboardStep.welcome:
+        return _Welcome(
+          onStart: () {
+            Haptics.commit();
+            _forward();
+          },
+          onSignIn: () => context.push('/signin'),
+        );
+      case OnboardStep.keep:
+        return SignInView(
+          title: 'KEEP THIS.',
+          body:
+              'Sign in and your picks are saved for good. Then a few more '
+              'taps, and your first fits.',
+          onBack: _back,
+          showTaste: true,
+        );
+      case OnboardStep.fits:
+        return SafeArea(child: FirstFits(onOpen: _enter));
       default:
+        return _question();
     }
   }
 
-  // ────────────────────────────────────────────────────────────────── view
-
-  /// The steps that ask something (the progress dots count these).
-  static const _asks = [
-    _Step.dressFor,
-    _Step.eras,
-    _Step.colours,
-    _Step.labels,
-    _Step.name,
-    _Step.ticket,
-  ];
-
-  /// Eyebrow (why this is asked), title, and the one line that says what to
-  /// do. No "step 4 of 9": the dots and the tuning meter carry progress.
-  static const _headers = {
-    _Step.dressFor: (
-      'So your feed fits',
-      'Dress me for',
-      'Whose fits lead your Scroll? You can change it any time.',
-    ),
-    _Step.eras: (
-      'Your Scroll starts here',
-      'Your vibe',
-      'Stop dressing for the algorithm. Pick every era you’d actually wear.',
-    ),
-    _Step.colours: (
-      'Taylor styles around these',
-      'Colour theory',
-      'Tap every colour you wear. Confidence goes with more.',
-    ),
-    _Step.labels: (
-      'Optional · fits from labels you trust',
-      'Labels',
-      'Tap the ones you wear, then what you usually spend.',
-    ),
-  };
-
-  static String _n(int n, String one, String many) =>
-      '$n ${n == 1 ? one : many}';
-
-  Widget _body(OnboardingState picks) => switch (_id) {
-    _Step.welcome => const WelcomeStep(),
-    _Step.dressFor => DressForStep(onPick: _dressFor),
-    _Step.eras => ErasStep(onGlow: (c) => setState(() => _glow = c)),
-    _Step.colours => ColoursStep(onGlow: (c) => setState(() => _glow = c)),
-    _Step.labels => const LabelsStep(),
-    _Step.name => NameStep(
-      controller: _name,
-      handle: TicketInfo.handleFor(picks.name),
-      onChanged: (v) {
-        ref.read(onboardingProvider.notifier).setName(v);
-      },
-      onSubmitted: _primary,
-    ),
-    _Step.build => BuildStep(progress: _prog),
-    _Step.ticket => TicketStep(printed: _from == _Step.build),
-  };
-
-  /// The button names what it will do; while a requirement is unmet it says
-  /// what's needed instead, and on an optional step with nothing picked it's
-  /// an honest "skip".
-  String _label(OnboardingState p) => switch (_id) {
-    _Step.welcome => 'GET STARTED →',
-    _Step.dressFor when p.gender == null => 'PICK ONE TO CONTINUE',
-    _Step.dressFor => 'CONTINUE →',
-    _Step.eras when p.moodIds.isEmpty => 'PICK AN ERA TO CONTINUE',
-    _Step.eras =>
-      'LOCK IN ${_n(p.moodIds.length + p.genres.length, 'VIBE', 'VIBES')} →',
-    _Step.colours when p.paletteIds.isEmpty => 'PICK A COLOUR TO CONTINUE',
-    _Step.colours => 'SAVE ${_n(p.paletteIds.length, 'COLOUR', 'COLOURS')} →',
-    _Step.labels when p.brands.isEmpty => 'CONTINUE →',
-    _Step.labels => 'SAVE ${_n(p.brands.length, 'LABEL', 'LABELS')} →',
-    _Step.name when !_named(p) => 'ADD YOUR NAME TO CONTINUE',
-    _Step.name => 'PRINT MY TICKET →',
-    _Step.build => '',
-    _Step.ticket => 'SAVE MY DRIP WITH GOOGLE',
-  };
+  Widget _question() {
+    final picks = ref.watch(onboardingProvider);
+    final photos = ref.watch(modelPhotosProvider);
+    final isPhotos = _step == OnboardStep.photos;
+    final answered = _answered(picks);
+    final at = OnboardStep.questions.indexOf(_step);
+    final last = _step == OnboardStep.occasions;
+    return SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(
+            children: [
+              _TopBar(
+                at: at,
+                onBack: _canGoBack ? _back : null,
+                // Whose clothes is the one thing the feed can't do without.
+                onSkip: _step == OnboardStep.who || photos.sending
+                    ? null
+                    : answered
+                    ? null
+                    : _forward,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  key: PageStorageKey(_step),
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      BigTitle(_step.title),
+                      const SizedBox(height: 8),
+                      Text(
+                        _step.body,
+                        style: AppText.manrope(
+                          15,
+                          color: AppColors.muted,
+                          lineHeight: 21,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      _body(),
+                    ],
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: AppColors.cream.withValues(alpha: 0.08),
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!isPhotos) TasteStrip(picks: picks),
+                      if (isPhotos)
+                        BigButton(
+                          'Use these photos',
+                          loading: photos.sending,
+                          onPressed: photos.ready ? _sendPhotos : null,
+                        )
+                      else if (answered || _step != OnboardStep.who)
+                        BigButton(
+                          last && !_signedIn ? 'That’s me' : 'Next',
+                          onPressed: answered
+                              ? () {
+                                  Haptics.tick();
+                                  _forward();
+                                }
+                              : null,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final picks = ref.watch(onboardingProvider);
-    final id = _id;
-    final header = _headers[id];
-    final question = header != null;
-    final tuned =
-        ((picks.gender != null ? 8 : 0) +
-                picks.moodIds.length * 9 +
-                picks.genres.length * 4 +
-                picks.paletteIds.length * 5 +
-                picks.occasions.length * 3 +
-                picks.brands.length * 3 +
-                (_step > _Step.labels.index ? 6 : 0))
-            .clamp(0, 100);
-    final disabled =
-        (id == _Step.dressFor && picks.gender == null) ||
-        (id == _Step.eras && picks.moodIds.isEmpty) ||
-        (id == _Step.colours && picks.paletteIds.isEmpty) ||
-        (id == _Step.name && !_named(picks));
     final reduced = Motion.reduced(context);
-    // Built here, not inside the LayoutBuilder below: that builder runs again
-    // during the transition, and would otherwise paint the *new* step on the
-    // outgoing page too.
-    final body = _body(picks);
-
     return PopScope(
-      canPop: _step == 0,
+      canPop: _step == OnboardStep.welcome,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
       child: Scaffold(
         backgroundColor: AppColors.base,
-        resizeToAvoidBottomInset: true,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            // The glow follows the last thing picked.
-            Positioned(
-              top: -140,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                child: Center(
-                  child: TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(begin: _glow, end: _glow),
-                    duration: const Duration(milliseconds: 900),
-                    builder: (context, c, _) => Container(
-                      width: 460,
-                      height: 460,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            (c ?? _glow).withValues(alpha: 0.30),
-                            (c ?? _glow).withValues(alpha: 0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+        body: AnimatedSwitcher(
+          duration: Motion.dur(context, Motion.nav),
+          switchInCurve: Motion.out,
+          switchOutCurve: Curves.easeOut,
+          transitionBuilder: (child, a) {
+            final incoming = child.key == ValueKey(_step);
+            if (reduced) return FadeTransition(opacity: a, child: child);
+            return FadeTransition(
+              opacity: a,
+              child: SlideTransition(
+                position: Tween(
+                  begin: Offset((incoming ? _dir : -_dir) * 0.12, 0),
+                  end: Offset.zero,
+                ).animate(a),
+                child: child,
               ),
-            ),
-            if (id == _Step.welcome || id == _Step.ticket)
-              const Positioned.fill(child: IgnorePointer(child: _DotGrid())),
-            SafeArea(
-              child: Column(
-                children: [
-                  _TopRow(
-                    canGoBack: _step > 0 && id != _Step.build,
-                    onBack: _back,
-                    tuned: id == _Step.build
-                        ? (tuned + (100 - tuned) * _prog / 100).round()
-                        : question
-                        ? tuned
-                        : null,
-                  ),
-                  // The pinned header cross-fades with the step (the outgoing
-                  // one clears first, so the two never read on top of each
-                  // other).
-                  AnimatedSwitcher(
-                    duration: Motion.content,
-                    switchInCurve: Motion.out,
-                    switchOutCurve: const Interval(0.5, 1),
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.topLeft,
-                      children: [...previous, ?current],
-                    ),
-                    child: question
-                        ? Padding(
-                            key: ValueKey(id),
-                            padding: const EdgeInsets.fromLTRB(24, 2, 24, 0),
-                            child: _Header(
-                              eyebrow: header.$1,
-                              title: header.$2,
-                              subtitle: header.$3,
-                            ),
-                          )
-                        : const SizedBox(
-                            key: ValueKey('no-header'),
-                            width: double.infinity,
-                          ),
-                  ),
-                  Expanded(
-                    // Steps travel like pages: forward pushes the old one out
-                    // to the left as the new one arrives from the right (and
-                    // back the other way). Under reduced motion, a fade.
-                    child: AnimatedSwitcher(
-                      duration: Motion.content,
-                      switchInCurve: Motion.out,
-                      switchOutCurve: const Interval(0.4, 1),
-                      // Each page fills the area. A scroll view sizes itself
-                      // to its content, so loose constraints let a narrow
-                      // step drift off the 24px gutter.
-                      layoutBuilder: (current, previous) => Stack(
-                        fit: StackFit.expand,
-                        children: [...previous, ?current],
-                      ),
-                      transitionBuilder: (child, anim) {
-                        if (reduced) {
-                          return FadeTransition(opacity: anim, child: child);
-                        }
-                        if (id == _Step.ticket && _from == _Step.build) {
-                          return FadeTransition(opacity: anim, child: child);
-                        }
-                        final incoming = child.key == ValueKey(id);
-                        return FadeTransition(
-                          opacity: anim,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: Offset(
-                                (incoming ? 0.07 : -0.07) * _dir,
-                                0,
-                              ),
-                              end: Offset.zero,
-                            ).animate(anim),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: LayoutBuilder(
-                        key: ValueKey(id),
-                        builder: (context, box) => SingleChildScrollView(
-                          physics: const ClampingScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(
-                            24,
-                            question ? 20 : 8,
-                            24,
-                            24,
-                          ),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: box.maxHeight - (question ? 44 : 32),
-                            ),
-                            child: body,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (id != _Step.build)
-                    _Footer(
-                      dots: _asks.indexOf(id),
-                      dotCount: _asks.length,
-                      label: _label(picks),
-                      disabled: disabled,
-                      loading: _signingIn,
-                      onPrimary: _signingIn ? () {} : _primary,
-                      // While Google is open, say what to do; otherwise any
-                      // note about the button replaces the dots above it.
-                      message:
-                          _toast ??
-                          (_signingIn
-                              ? 'Finish signing in with Google, then come '
-                                    'back here'
-                              : null),
-                      altLabel: switch (id) {
-                        _Step.welcome => 'I ALREADY HAVE AN ACCOUNT',
-                        _ => null,
-                      },
-                      onAlt: _alt,
-                    ),
-                ],
-              ),
-            ),
-          ],
+            );
+          },
+          child: KeyedSubtree(key: ValueKey(_step), child: _screen()),
         ),
       ),
     );
   }
 }
 
-class _TopRow extends StatelessWidget {
-  const _TopRow({
-    required this.canGoBack,
-    required this.onBack,
-    required this.tuned,
-  });
-  final bool canGoBack;
-  final VoidCallback onBack;
-  final int? tuned;
+/// Back, how far along, and Skip where skipping is fair.
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.at, required this.onBack, required this.onSkip});
+  final int at;
+  final VoidCallback? onBack;
+  final VoidCallback? onSkip;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 44,
-              height: 44,
-              child: AnimatedOpacity(
-                opacity: canGoBack ? 1 : 0,
-                duration: Motion.quick,
-                child: canGoBack ? BackGlyph(onTap: onBack) : null,
-              ),
-            ),
-            const Spacer(),
-            if (tuned != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 14),
-                child: Semantics(
-                  label: 'Feed tuned $tuned percent',
-                  child: ExcludeSemantics(
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: tuned!.toDouble()),
-                      duration: Motion.dur(context, Motion.content),
-                      curve: Motion.out,
-                      builder: (context, v, _) => Row(
-                        children: [
-                          Text(
-                            'FEED TUNED',
-                            style: AppText.mono(
-                              10,
-                              color: AppColors.muted,
-                              letterSpacing: 1.5,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            width: 64,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: AppColors.elevated,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                            alignment: Alignment.centerLeft,
-                            child: Container(
-                              width: 64 * v / 100,
-                              decoration: BoxDecoration(
-                                color: AppColors.cyan,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 38,
-                            child: Text(
-                              '${v.round()}%',
-                              textAlign: TextAlign.right,
-                              style: AppText.mono(10, color: AppColors.cyan),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.eyebrow,
-    required this.title,
-    required this.subtitle,
-  });
-  final String eyebrow;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Enter(
-      dy: 12,
-      duration: Motion.content,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final total = OnboardStep.questions.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 8, 0),
+      child: Row(
         children: [
-          Eyebrow(eyebrow),
-          const SizedBox(height: 8),
-          Semantics(
-            header: true,
-            child: Text(
-              title.toUpperCase(),
-              style: AppText.display(28, lineHeight: 34),
+          if (onBack != null)
+            Tap(
+              onTap: onBack,
+              semanticLabel: 'Back',
+              child: const SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(
+                  Icons.arrow_back_rounded,
+                  size: 24,
+                  color: AppColors.cream,
+                ),
+              ),
+            )
+          else
+            const SizedBox(width: 14, height: 48),
+          Expanded(
+            child: Semantics(
+              label: 'Question ${at + 1} of $total',
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: (at + 1) / total),
+                duration: Motion.dur(context, Motion.content),
+                curve: Motion.out,
+                builder: (context, v, _) => ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: SizedBox(
+                    height: 6,
+                    child: ColoredBox(
+                      color: AppColors.elevated,
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: v,
+                        child: ColoredBox(color: context.palette.accent),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            subtitle,
-            style: AppText.manrope(15, weight: FontWeight.w800, lineHeight: 20),
-          ),
+          if (onSkip != null)
+            QuietAction('Skip', onTap: onSkip)
+          else
+            const SizedBox(width: 14),
         ],
       ),
     );
   }
 }
 
-class _Footer extends StatelessWidget {
-  const _Footer({
-    required this.dots,
-    required this.dotCount,
-    required this.label,
-    required this.disabled,
-    required this.loading,
-    required this.onPrimary,
-    required this.onAlt,
-    this.message,
-    this.altLabel,
-  });
+/// The opening: a wall of people who dressed, and the brand's first line.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.onStart, required this.onSignIn});
+  final VoidCallback onStart;
+  final VoidCallback onSignIn;
 
-  /// Index of the current dot, or -1 to hide the row (the welcome step).
-  final int dots;
-  final int dotCount;
-  final String label;
-  final bool disabled;
-  final bool loading;
-  final VoidCallback onPrimary;
-  final VoidCallback onAlt;
-
-  /// A note about the button (a requirement, a failure, what to do next).
-  /// It takes the dots' place, right where the eye already is.
-  final String? message;
-  final String? altLabel;
+  static const _columns = [
+    (['fit-08', 'style-y2k', 'fit-04', 'fit-05'], -70.0),
+    (['fit-01', 'fit-12', 'fit-09', 'fit-06'], -20.0),
+    (['style-indo-western', 'fit-02', 'fit-07', 'fit-10'], -120.0),
+  ];
 
   @override
-  Widget build(BuildContext context) {
-    final spoken = label.replaceAll('→', '').trim();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final wide = box.maxWidth >= 700;
+      final columnWidth = (box.maxWidth - 16) / 3;
+      final tile = columnWidth / 0.72;
+      return Column(
         children: [
-          AnimatedSize(
-            duration: Motion.quick,
-            curve: Motion.out,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 30),
-              child: AnimatedSwitcher(
-                duration: Motion.quick,
-                child: message != null
-                    ? Padding(
-                        key: ValueKey(message),
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            message!.toUpperCase(),
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            style: AppText.mono(
-                              11,
-                              letterSpacing: 1,
-                              lineHeight: 16,
-                            ),
-                          ),
-                        ),
-                      )
-                    : dots < 0
-                    ? const SizedBox(key: ValueKey('none'), height: 30)
-                    : Semantics(
-                        key: const ValueKey('dots'),
-                        label: 'Screen ${dots + 1} of $dotCount',
-                        child: ExcludeSemantics(
-                          child: SizedBox(
-                            height: 30,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                for (var i = 0; i < dotCount; i++)
-                                  AnimatedContainer(
-                                    duration: const Duration(milliseconds: 300),
-                                    curve: Motion.out,
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: 3,
-                                    ),
-                                    width: i == dots ? 24 : 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color: i == dots
-                                          ? AppColors.red
-                                          : i < dots
-                                          ? AppColors.red.withValues(
-                                              alpha: 0.35,
-                                            )
-                                          : AppColors.elevated,
-                                      borderRadius: BorderRadius.circular(3),
+          Expanded(
+            child: ExcludeSemantics(
+              child: ClipRect(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (final (i, c) in _columns.indexed)
+                      Positioned(
+                        left: i * (columnWidth + 8),
+                        top: c.$2 * (columnWidth / 125),
+                        width: columnWidth,
+                        child: Enter(
+                          dy: i.isEven ? 60 : -60,
+                          duration: const Duration(milliseconds: 700),
+                          child: Column(
+                            children: [
+                              for (final name in c.$1)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: SizedBox(
+                                    height: tile,
+                                    width: columnWidth,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: DripImage(
+                                        'assets/onboarding/$name.webp',
+                                        logicalWidth: columnWidth,
+                                      ),
                                     ),
                                   ),
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
+                  ],
+                ),
               ),
             ),
           ),
-          Tap(
-            onTap: onPrimary,
-            scale: 0.97,
-            semanticLabel: loading ? 'Opening Google sign-in' : spoken,
-            child: ExcludeSemantics(
-              child: AnimatedContainer(
-                duration: Motion.quick,
-                height: 52,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: disabled
-                      ? AppColors.elevated.withValues(alpha: 0.6)
-                      : AppColors.red,
-                  borderRadius: BorderRadius.circular(24),
+          SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 560,
+                  // Large text scrolls instead of pushing the button away.
+                  maxHeight: box.maxHeight * 0.72,
                 ),
-                child: AnimatedSwitcher(
-                  duration: Motion.quick,
-                  child: loading
-                      ? const SizedBox(
-                          key: ValueKey('loading'),
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.base,
-                          ),
-                        )
-                      : Text(
-                          label,
-                          key: ValueKey(label),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.mono(
-                            12,
-                            weight: FontWeight.w500,
-                            letterSpacing: 1.5,
-                            color: disabled ? AppColors.muted : AppColors.base,
-                          ),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(20, wide ? 32 : 22, 20, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: DripWordmark(height: 34),
+                      ),
+                      const SizedBox(height: 14),
+                      BigTitle.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'OVERDRESSED',
+                              style: TextStyle(
+                                decoration: TextDecoration.lineThrough,
+                                decorationColor: accentIsCream(context)
+                                    ? AppColors.red
+                                    : context.palette.accent,
+                                decorationThickness: 1.6,
+                              ),
+                            ),
+                            const TextSpan(
+                              text:
+                                  ' IS A CONCEPT INVENTED BY PEOPLE WHO '
+                                  'CAN’T DRESS.',
+                            ),
+                          ],
                         ),
+                        size: 24,
+                      ),
+                      const SizedBox(height: 18),
+                      BigButton('Find my fits', onPressed: onStart),
+                      QuietAction(
+                        'I already have an account',
+                        color: AppColors.cream,
+                        onTap: onSignIn,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-          if (altLabel != null) ...[
-            const SizedBox(height: 12),
-            Tap(
-              onTap: onAlt,
-              scale: 0.97,
-              semanticLabel: altLabel,
-              child: ExcludeSemantics(
-                child: Container(
-                  height: 52,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: AppColors.cream.withValues(alpha: 0.22),
-                    ),
-                  ),
-                  child: Text(
-                    altLabel!,
-                    style: AppText.mono(
-                      12,
-                      weight: FontWeight.w500,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
         ],
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
-/// A faint dot grid that fades out toward the bottom (welcome and join).
-class _DotGrid extends StatelessWidget {
-  const _DotGrid();
+/// Someone with a Drip answered the first questions again before signing in.
+/// Nothing on their account changes until they say so.
+class SavedPicksScreen extends ConsumerStatefulWidget {
+  const SavedPicksScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (rect) => const RadialGradient(
-        center: Alignment(0, -0.45),
-        radius: 0.85,
-        colors: [Colors.white, Colors.transparent],
-      ).createShader(rect),
-      child: CustomPaint(painter: _DotPainter()),
-    );
-  }
+  ConsumerState<SavedPicksScreen> createState() => _SavedPicksScreenState();
 }
 
-class _DotPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = AppColors.cream.withValues(alpha: 0.12);
-    for (var y = 0.0; y < size.height; y += 22) {
-      for (var x = 0.0; x < size.width; x += 22) {
-        canvas.drawCircle(Offset(x, y), 0.6, p);
-      }
+class _SavedPicksScreenState extends ConsumerState<SavedPicksScreen> {
+  bool _busy = false;
+
+  Future<void> _resolve({required bool update}) async {
+    if (_busy) return;
+    Haptics.commit();
+    setState(() => _busy = true);
+    try {
+      await ref.read(sessionProvider.notifier).resolvePicks(update: update);
+      ref.invalidate(scrollFeedProvider);
+      if (mounted) context.go('/home');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showDripToast(context, 'Couldn’t reach Drip. Check your connection');
     }
   }
 
   @override
-  bool shouldRepaint(_DotPainter old) => false;
+  Widget build(BuildContext context) {
+    final picks = ref.watch(onboardingProvider);
+    final photo = MoodPhotos.forPicks(picks, n: 1).single;
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: AppColors.base,
+        body: Column(
+          children: [
+            Expanded(
+              child: SizedBox(
+                width: double.infinity,
+                child: DripImage(photo.image, alignment: Alignment.topCenter),
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 560,
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const BigTitle('WE’VE MET', size: 32),
+                        const SizedBox(height: 10),
+                        Text(
+                          'This account already has a style saved. Switch it '
+                          'to what you just picked, or keep it as it was? '
+                          'Everything you didn’t touch stays either way.',
+                          style: AppText.manrope(
+                            16,
+                            color: AppColors.muted,
+                            lineHeight: 23,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        BigButton(
+                          'Use my new picks',
+                          loading: _busy,
+                          onPressed: () => _resolve(update: true),
+                        ),
+                        const SizedBox(height: 10),
+                        BigButton(
+                          'Keep what I had',
+                          quiet: true,
+                          onPressed: _busy
+                              ? null
+                              : () => _resolve(update: false),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

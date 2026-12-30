@@ -27,10 +27,7 @@ Future<void> toggleSaveWithToast(
   try {
     final saved = await ref.read(fitMarksProvider.notifier).toggleSave(id);
     if (context.mounted) {
-      showDripToast(
-        context,
-        saved ? 'Saved to your vault' : 'Removed from saved',
-      );
+      showDripToast(context, saved ? 'Saved.' : 'Not saved any more.');
     }
   } on ApiException catch (e) {
     if (context.mounted) showDripToast(context, e.friendly);

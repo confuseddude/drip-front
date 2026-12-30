@@ -1,17 +1,38 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/models/outfit.dart';
+
 class BagLine {
   const BagLine({
     required this.name,
     required this.subtitle,
     required this.price,
+    this.url,
+    this.image,
+    this.store = '',
   });
+
+  /// A fit's piece, with the way to its shop.
+  factory BagLine.piece(OutfitPiece p) => BagLine(
+    name: p.name,
+    subtitle: p.brand.isEmpty
+        ? '${p.slot[0]}${p.slot.substring(1).toLowerCase()}'
+        : p.brand,
+    price: p.price,
+    url: p.buyUrl,
+    image: p.imageSmall ?? p.image,
+    store: p.brand,
+  );
   final String name;
   final String subtitle;
   final int price;
+  final String? url;
+  final String? image;
+  final String store;
 }
 
-/// Shopping bag. Purely client-side until the store backend exists.
+/// The shop list: pieces the user means to buy. Drip sells nothing itself, so
+/// each one opens at its own shop.
 class BagController extends Notifier<List<BagLine>> {
   @override
   List<BagLine> build() => const [];

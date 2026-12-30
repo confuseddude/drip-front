@@ -8,6 +8,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/tap.dart';
 import '../../data/models/stylist.dart';
+import 'piece_colours.dart';
 import 'studio_layouts.dart';
 
 /// The visible part of a garment image: its opaque pixels' bounds as
@@ -102,12 +103,17 @@ class _FitCanvasState extends State<FitCanvas> {
     if (url.isEmpty || _measured.containsKey(url) || !_measuring.add(url)) {
       return;
     }
-    final stream = dripImageProvider(url).resolve(ImageConfiguration.empty);
+    // A small copy: its edges are the same fractions of it, and a full-size
+    // cut-out takes many times longer to read.
+    final stream = ResizeImage(
+      dripImageProvider(url),
+      width: 384,
+    ).resolve(ImageConfiguration.empty);
     late final ImageStreamListener listener;
     listener = ImageStreamListener(
       (info, _) async {
         stream.removeListener(listener);
-        final content = await _contentOf(info.image);
+        final content = await _contentOf(info.image, url);
         _measuring.remove(url);
         _measured[url] = content;
         if (mounted) setState(() {});
@@ -122,11 +128,13 @@ class _FitCanvasState extends State<FitCanvas> {
 
   /// Bounds of the pixels that aren't (nearly) transparent, sampled on a grid
   /// so even a large cut-out takes a few milliseconds.
-  static Future<_Content> _contentOf(ui.Image image) async {
+  static Future<_Content> _contentOf(ui.Image image, String url) async {
     final w = image.width, h = image.height;
     final whole = _Content(const Rect.fromLTWH(0, 0, 1, 1), w / h);
     final data = await image.toByteData();
     if (data == null) return whole;
+    final colour = mainColour(data, w, h);
+    if (colour != null) PieceColours.learned(url, colour);
     final step = math.max(1, math.min(w, h) ~/ 160);
     var minX = w, minY = h, maxX = -1, maxY = -1;
     for (var y = 0; y < h; y += step) {
@@ -239,7 +247,7 @@ class _FitCanvasState extends State<FitCanvas> {
                         rect: slot.rectIn(size),
                         child: _AddOutline(
                           label: slot == extra
-                              ? 'EXTRAS'
+                              ? 'Extras'
                               : _slotLabel(slot.slot),
                           selected:
                               w.selected == categoryForLayoutSlot(slot.slot),
@@ -367,12 +375,12 @@ class _FitCanvasState extends State<FitCanvas> {
   }
 
   static String _slotLabel(String slot) => switch (slot) {
-    'top' => 'TOP',
-    'bottom' => 'BOTTOMS',
-    'shoes' => 'SHOES',
-    'dress' => 'DRESS',
-    'outer' => 'LAYER',
-    _ => slot.toUpperCase(),
+    'top' => 'Top',
+    'bottom' => 'Bottoms',
+    'shoes' => 'Shoes',
+    'dress' => 'Dress',
+    'outer' => 'Layer',
+    _ => '${slot[0].toUpperCase()}${slot.substring(1)}',
   };
 }
 
@@ -495,7 +503,7 @@ class _ResizeBar extends StatelessWidget {
     );
     final value = (rect.width / base.width).clamp(min, max).toDouble();
     final onLeft = rect.center.dx > canvas.width * 0.55;
-    final height = math.min(canvas.height * 0.52, 260.0);
+    final height = math.min(canvas.height * 0.56, 280.0);
 
     void resize(double scale) {
       final w = math.min(base.width * scale, canvas.width);
@@ -517,18 +525,18 @@ class _ResizeBar extends StatelessWidget {
           scale: 0.9,
           semanticLabel: label,
           child: SizedBox(
-            width: 44,
-            height: 40,
-            child: Icon(icon, size: 19, color: c),
+            width: 48,
+            height: 48,
+            child: Icon(icon, size: 21, color: c),
           ),
         );
 
     final bar = Container(
-      width: 44,
+      width: 48,
       height: height,
       decoration: BoxDecoration(
         color: _ink.withValues(alpha: 0.86),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(
             color: Color(0x33000000),
@@ -650,6 +658,7 @@ class _Piece extends StatelessWidget {
         Widget image = DripImage(
           piece.image,
           fit: content == null ? BoxFit.contain : BoxFit.fill,
+          logicalWidth: fw,
           backdrop: false,
           semanticLabel: piece.name,
         );
@@ -739,20 +748,18 @@ class _AddOutline extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  '+',
-                  style: AppText.inter(
-                    22,
-                    color: ink.withValues(alpha: selected ? 0.7 : 0.35),
-                  ),
+                Icon(
+                  Icons.add_rounded,
+                  size: 24,
+                  color: ink.withValues(alpha: selected ? 0.8 : 0.5),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   label,
-                  style: AppText.mono(
-                    10,
-                    color: ink.withValues(alpha: selected ? 0.75 : 0.42),
-                    letterSpacing: 1.4,
+                  style: AppText.manrope(
+                    13,
+                    weight: FontWeight.w700,
+                    color: ink.withValues(alpha: selected ? 0.85 : 0.6),
                   ),
                 ),
               ],

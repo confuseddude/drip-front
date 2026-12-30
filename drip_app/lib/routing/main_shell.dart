@@ -3,13 +3,17 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/motion.dart';
 import '../core/tab_direction.dart';
 import '../core/widgets/bottom_nav.dart';
-import '../features/tour/tour.dart';
-import '../features/tour/tour_overlay.dart';
+import '../features/hints/hints.dart';
+import '../features/hints/hint_overlay.dart';
+import '../features/tryon/start_tryon.dart';
+import '../features/tryon/tryon_queue.dart';
+import '../features/tryon/tryon_tray.dart';
 
 export '../core/tab_direction.dart';
 
@@ -18,21 +22,19 @@ export '../core/tab_direction.dart';
 NavTab? navTabFor(String path) {
   bool starts(String p) => path == p || path.startsWith('$p/');
 
-  if (starts('/home') ||
-      starts('/discover') ||
-      starts('/search') ||
-      starts('/photoshoot')) {
+  if (starts('/home') || starts('/search') || starts('/tryons')) {
     return NavTab.home;
   }
-  if (starts('/scroll')) return NavTab.scroll;
+  if (starts('/scroll') || starts('/pieces')) return NavTab.scroll;
   if (starts('/studio')) return NavTab.studio;
-  if (starts('/wardrobe') || starts('/saved') || starts('/outfit')) {
+  if (starts('/wardrobe') || starts('/outfit')) {
     return NavTab.wardrobe;
   }
   if (starts('/me') ||
       starts('/u') ||
       starts('/followers') ||
       starts('/following') ||
+      starts('/wishlist') ||
       starts('/activity') ||
       starts('/settings')) {
     return NavTab.you;
@@ -40,17 +42,20 @@ NavTab? navTabFor(String path) {
   return null;
 }
 
-/// Tab roots draw *under* the floating glass bar (so it has real content to
-/// blur). Every other shell route stops above the bar.
-bool _extendsUnderNav(String path) =>
+bool _isTabRoot(String path) =>
     path == '/home' ||
     path == '/scroll' ||
     path == '/studio' ||
     path == '/wardrobe' ||
     path == '/me';
 
+/// Tab roots and full-screen feeds draw *under* the floating glass bar (so it
+/// has real content to blur). Every other shell route stops above the bar.
+bool _extendsUnderNav(String path) =>
+    _isTabRoot(path) || path.startsWith('/pieces/');
+
 /// Hosts every screen that shows the bottom navigation bar.
-class MainShell extends StatelessWidget {
+class MainShell extends ConsumerWidget {
   const MainShell({super.key, required this.child, required this.path});
 
   final Widget child;
@@ -73,10 +78,25 @@ class MainShell extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // A try-on that was waiting for the user's model and got refused: they
+    // may be anywhere, so the shell is the one to say so.
+    ref.listen(tryOnRefusedProvider, (_, refused) {
+      if (refused == null) return;
+      ref.read(tryOnRefusedProvider.notifier).set(null);
+      explainRefusal(
+        Navigator.of(context, rootNavigator: true).context,
+        ProviderScope.containerOf(context),
+        refused.$1,
+        refused.$2,
+      );
+    });
     final mq = MediaQuery.of(context);
     final keyboardOpen = mq.viewInsets.bottom > 0;
-    final extent = NavMetrics.extent(context);
+    // The gallery shows the queue itself.
+    final tray = path != '/tryons' && ref.watch(trayShownProvider);
+    final nav = NavMetrics.extent(context);
+    final extent = nav + (tray ? TryOnTray.height + 8 : 0);
     final under = _extendsUnderNav(path);
     final active = navTabFor(path);
 
@@ -110,7 +130,7 @@ class MainShell extends StatelessWidget {
         children: [
           // Swipe sideways anywhere on a tab root to move to the next tab.
           _TabSwipe(
-            tab: under ? active : null,
+            tab: _isTabRoot(path) ? active : null,
             // Like Instagram: swipe right past Home to reach the camera.
             onPastStart: path == '/home'
                 ? () => context.push('/wardrobe/capture')
@@ -122,12 +142,24 @@ class MainShell extends StatelessWidget {
             },
             child: body,
           ),
+          if (!keyboardOpen && path != '/tryons')
+            Positioned(
+              left: NavMetrics.sideMargin,
+              right: NavMetrics.sideMargin,
+              bottom: nav + 2,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: const TryOnTray(),
+                ),
+              ),
+            ),
           if (!keyboardOpen)
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-              child: TourAnchor(
+              child: HintAnchor(
                 id: 'nav',
                 child: DripBottomNav(
                   active: active,
@@ -135,8 +167,8 @@ class MainShell extends StatelessWidget {
                 ),
               ),
             ),
-          // The first-run tour, over everything (the nav included).
-          Positioned.fill(child: TourOverlay(path: path)),
+          // Just-in-time tips, over everything (the nav included).
+          Positioned.fill(child: HintOverlay(path: path)),
         ],
       ),
     );

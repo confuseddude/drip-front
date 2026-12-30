@@ -159,7 +159,8 @@ abstract final class FitLayouts {
   /// built for a canvas being filled in: it never refuses. The layout that
   /// places the most pieces wins; then the one with the fewest required slots
   /// still empty (shown as "add" outlines); then the fewest empty accessory
-  /// slots. A blank canvas gets the street column.
+  /// slots. A blank canvas gets the street column, and nobody is asked for a
+  /// dress until there's one on it.
   static LayoutPlan plan(Map<String, StudioPiece> worn) {
     if (worn.isEmpty) {
       return LayoutPlan(streetColumn, const {}, [
@@ -169,7 +170,11 @@ abstract final class FitLayouts {
     }
     LayoutPlan? best;
     var bestScore = -1 << 30;
+    final dress = worn.keys.any(
+      (k) => StudioSlots.slot(baseCategory(k)) == 'dress',
+    );
     for (final layout in all) {
+      if (layout == dressEdit && !dress) continue;
       final placed = <String, LayoutSlot>{};
       final used = <String>{};
       for (final e in worn.entries) {

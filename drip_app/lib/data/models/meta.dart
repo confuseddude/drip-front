@@ -1,12 +1,22 @@
+import 'tryon.dart';
+
 /// A `{ id, label }` option from `GET /meta`.
 class MetaOption {
-  const MetaOption(this.id, this.label);
+  const MetaOption(this.id, this.label, {this.blurb = ''});
   final String id;
   final String label;
 
+  /// A line about it, for the lists that have one (photo studio scenes).
+  final String blurb;
+
   static List<MetaOption> listFrom(Object? json) => [
     for (final o in (json as List?) ?? const [])
-      if (o is Map) MetaOption('${o['id']}', '${o['label'] ?? o['id']}'),
+      if (o is Map)
+        MetaOption(
+          '${o['id']}',
+          '${o['label'] ?? o['id']}',
+          blurb: '${o['blurb'] ?? ''}',
+        ),
   ];
 }
 
@@ -24,6 +34,9 @@ class AppMeta {
     required this.scenes,
     required this.currency,
     required this.genCreditsPerUser,
+    this.plans = const [],
+    this.shoppingApps = const [],
+    this.brands = const [],
   });
 
   final List<MetaOption> occasions;
@@ -39,9 +52,18 @@ class AppMeta {
   final String currency;
   final int genCreditsPerUser;
 
+  /// Empty from an older backend: hide what depends on them.
+  final List<DripPlan> plans;
+  final List<ShoppingApp> shoppingApps;
+  final List<BrandOption> brands;
+
   factory AppMeta.fromJson(Map<String, dynamic> json) {
     List<String> strings(Object? v) => [
       for (final s in (v as List?) ?? const []) '$s',
+    ];
+    List<T> objects<T>(Object? v, T Function(Map<String, dynamic>) make) => [
+      for (final o in (v as List?) ?? const [])
+        if (o is Map) make(o.cast<String, dynamic>()),
     ];
     return AppMeta(
       occasions: MetaOption.listFrom(json['occasions']),
@@ -54,6 +76,9 @@ class AppMeta {
       scenes: MetaOption.listFrom(json['scenes']),
       currency: json['currency'] as String? ?? 'INR',
       genCreditsPerUser: (json['genCreditsPerUser'] as num?)?.toInt() ?? 3,
+      plans: objects(json['plans'], DripPlan.fromJson),
+      shoppingApps: objects(json['shoppingApps'], ShoppingApp.fromJson),
+      brands: objects(json['brands'], BrandOption.fromJson),
     );
   }
 }

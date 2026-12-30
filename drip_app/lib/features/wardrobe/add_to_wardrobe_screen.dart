@@ -7,13 +7,13 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/widgets/app_button.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/drip_image.dart';
 import '../../core/widgets/overlays.dart';
-import '../../core/widgets/states.dart';
 import '../../core/widgets/tap.dart';
-import '../../core/widgets/top_bar.dart';
 import '../../data/api/api_client.dart';
+import '../profile/page_kit.dart';
+import '../profile/profile_view.dart';
 import 'wardrobe_controller.dart';
 
 /// Garment capture: pick a photo and send it. The upload goes straight to
@@ -30,11 +30,9 @@ class AddToWardrobeScreen extends ConsumerStatefulWidget {
 
 class _AddToWardrobeScreenState extends ConsumerState<AddToWardrobeScreen> {
   final _picker = ImagePicker();
-  bool _camera = true;
   XFile? _file;
 
   Future<void> _pick(ImageSource source) async {
-    setState(() => _camera = source == ImageSource.camera);
     try {
       final file = await _picker.pickImage(
         source: source,
@@ -49,8 +47,8 @@ class _AddToWardrobeScreenState extends ConsumerState<AddToWardrobeScreen> {
         showDripToast(
           context,
           source == ImageSource.camera
-              ? 'Camera unavailable — try the library'
-              : 'Couldn\'t open your library',
+              ? "Can't open the camera. Try your photos"
+              : "Can't open your photos. Allow access in Settings",
         );
       }
     }
@@ -104,75 +102,68 @@ class _AddToWardrobeScreenState extends ConsumerState<AddToWardrobeScreen> {
           bottom: false,
           child: Column(
             children: [
-              const DripTopBar(title: 'GARMENT CAPTURE', leading: BackGlyph()),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ModeButton(
-                        label: 'TAKE PHOTO 📸',
-                        active: _camera,
-                        onTap: sending ? null : () => _pick(ImageSource.camera),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _ModeButton(
-                        label: 'CHOOSE FROM LIBRARY',
-                        active: !_camera,
-                        onTap: sending
-                            ? null
-                            : () => _pick(ImageSource.gallery),
-                      ),
-                    ),
-                  ],
-                ),
+              PageHead(
+                'Snap one piece',
+                back: true,
+                onBack: () =>
+                    context.canPop() ? context.pop() : context.go('/wardrobe'),
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        sending
-                            ? 'UPLOADING...'
-                            : path == null
-                            ? 'WAITING FOR A GARMENT PHOTO'
-                            : 'READY TO DIGITIZE',
-                        style: AppText.mono(9, color: AppColors.muted),
-                      ),
-                      const SizedBox(height: 8),
-                      _Canvas(path: path, sending: sending),
-                      const SizedBox(height: 16),
-                      Text(
-                        path == null
-                            ? 'Lay the piece flat in good light (or wear it), '
-                                  'then take a photo or pick one from your '
-                                  'library.'
-                            : 'Drip cuts the garment out of the photo and tags '
-                                  'its category, colour and season. It takes a '
-                                  'moment, and you can keep using the app while '
-                                  'it works.',
-                        style: AppText.manrope(
-                          12,
-                          color: AppColors.muted,
-                          lineHeight: 18,
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final side = profileSide(box.maxWidth);
+                    return ListView(
+                      padding: EdgeInsets.symmetric(horizontal: side),
+                      children: [
+                        _Photo(
+                          path: path,
+                          sending: sending,
+                          height: (box.maxHeight * 0.62).clamp(220.0, 560.0),
+                          onTap: sending
+                              ? null
+                              : () => _pick(ImageSource.camera),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                  ),
+                        const SizedBox(height: 14),
+                        Text(
+                          path == null
+                              ? 'Lay it flat in good light, one piece at a '
+                                    'time.'
+                              : 'Drip cuts it out and works out what it is. '
+                                    'You can leave while it does.',
+                          style: AppText.manrope(
+                            15,
+                            color: AppColors.muted,
+                            lineHeight: 21,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    );
+                  },
                 ),
               ),
               Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, bottom + 16),
-                child: AppButton(
-                  label: 'ADD TO WARDROBE ✦',
-                  height: 44,
-                  loading: sending,
-                  onPressed: path != null ? _send : null,
+                padding: EdgeInsets.fromLTRB(kGutter, 8, kGutter, bottom + 12),
+                child: Column(
+                  children: [
+                    PillButton(
+                      path == null ? 'Take a photo' : 'Add to my wardrobe',
+                      kind: PillKind.accent,
+                      expand: true,
+                      busy: sending,
+                      onTap: path == null
+                          ? () => _pick(ImageSource.camera)
+                          : _send,
+                    ),
+                    const SizedBox(height: 8),
+                    PillButton(
+                      path == null
+                          ? 'Choose from my photos'
+                          : 'Use another photo',
+                      expand: true,
+                      onTap: sending ? null : () => _pick(ImageSource.gallery),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -183,69 +174,69 @@ class _AddToWardrobeScreenState extends ConsumerState<AddToWardrobeScreen> {
   }
 }
 
-class _ModeButton extends StatelessWidget {
-  const _ModeButton({
-    required this.label,
-    required this.active,
+class _Photo extends StatelessWidget {
+  const _Photo({
+    required this.path,
+    required this.sending,
+    required this.height,
     required this.onTap,
   });
-  final String label;
-  final bool active;
+  final String? path;
+  final bool sending;
+  final double height;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Tap(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        height: 36,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: active ? AppColors.cream : AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: active ? null : Border.all(color: AppColors.elevated),
-        ),
-        child: Text(
-          label,
-          style: AppText.mono(
-            10,
-            color: active ? AppColors.base : AppColors.cream,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Canvas extends StatelessWidget {
-  const _Canvas({required this.path, required this.sending});
-  final String? path;
-  final bool sending;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 320,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.elevated),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: path == null
-          ? Center(child: Text('📸', style: AppText.inter(40)))
-          : Stack(
-              fit: StackFit.expand,
-              children: [
-                DripImage(path!, fit: BoxFit.contain),
-                if (sending)
-                  const ColoredBox(
-                    color: Color(0x990E1018),
-                    child: LoadingState(label: 'UPLOADING...'),
+    final box = ClipRRect(
+      borderRadius: BorderRadius.circular(24 * context.palette.roundness),
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: path == null
+            ? ColoredBox(
+                color: AppColors.surface,
+                child: const Icon(
+                  Icons.photo_camera_outlined,
+                  size: 44,
+                  color: AppColors.muted,
+                ),
+              )
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(
+                    color: AppColors.surface,
+                    child: DripImage(
+                      path!,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Your photo',
+                    ),
                   ),
-              ],
-            ),
+                  if (sending)
+                    const ColoredBox(
+                      color: Color(0x990E1018),
+                      child: Center(
+                        child: SizedBox.square(
+                          dimension: 28,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.6,
+                            color: AppColors.cream,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+      ),
     );
+    return path == null
+        ? Tap(
+            onTap: onTap,
+            scale: 0.99,
+            semanticLabel: 'Take a photo',
+            child: box,
+          )
+        : box;
   }
 }

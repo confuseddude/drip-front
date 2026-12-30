@@ -1,10 +1,19 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The Drip API and Supabase sign-in. (Debug builds get this implicitly;
          release builds need it declared.) -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Selfie Coordinator live camera. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- "Your wardrobe is ready" and the ongoing progress while it's built. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Keeps a gallery import uploading while the user is in another app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <!-- "Save" on a picture, on Android 10 and older only. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion"/>
     <application
         android:label="drip"
         android:name="${applicationName}"
@@ -200,6 +209,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
+        <!-- The gallery import's progress notification (flutter_local_notifications). -->
+        <service
+            android:name="com.dexterous.flutterlocalnotifications.ForegroundService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -221,5 +236,19 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
         </intent>
+        <!-- Store apps Drip links to, so a piece can open where the user shops
+             (lib/core/platform/shop_link.dart). Named one by one on purpose:
+             never QUERY_ALL_PACKAGES. -->
+        <package android:name="com.myntra.android"/>
+        <package android:name="com.ril.ajio"/>
+        <package android:name="in.amazon.mShop.android.shopping"/>
+        <package android:name="com.tul.tatacliq"/>
+        <package android:name="co.shopney.snitch"/>
+        <package android:name="com.urbanmonkey"/>
+        <package android:name="com.powerlook.in.android"/>
+        <package android:name="com.nobero.app"/>
+        <package android:name="rarerabbit.android.app"/>
+        <package android:name="com.thebearhouse"/>
+        <package android:name="com.xyxx.crew"/>
     </queries>
 </manifest>

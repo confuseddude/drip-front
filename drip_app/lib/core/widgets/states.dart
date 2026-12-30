@@ -12,11 +12,7 @@ import 'app_button.dart';
 /// dot of the wordmark's "i") swells and settles, with a soft ripple. One
 /// element, one rhythm, so every wait reads as the same product.
 class LoadingState extends StatefulWidget {
-  const LoadingState({
-    super.key,
-    this.label = 'CALIBRATING...',
-    this.compact = false,
-  });
+  const LoadingState({super.key, this.label = '', this.compact = false});
   final String label;
   final bool compact;
 
@@ -95,11 +91,14 @@ class _LoadingStateState extends State<LoadingState>
         mainAxisSize: MainAxisSize.min,
         children: [
           drop,
-          const SizedBox(height: 6),
-          Text(
-            widget.label,
-            style: AppText.mono(9, color: AppColors.muted, letterSpacing: 2),
-          ),
+          if (widget.label.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              widget.label,
+              textAlign: TextAlign.center,
+              style: AppText.manrope(13, color: AppColors.muted),
+            ),
+          ],
         ],
       ),
     );
@@ -112,55 +111,25 @@ class EmptyState extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
-    this.glyph = '✦',
+    this.glyph,
     this.actionLabel,
     this.onAction,
   });
 
   final String title;
   final String message;
-  final String glyph;
+
+  /// A mark above the title, for the few screens that have one.
+  final String? glyph;
   final String? actionLabel;
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    // Two hairline rings around the glyph: the same ripple the loading drop
-    // makes, frozen. Empty, loading and error read as one family.
-    final mark = SizedBox(
-      width: 72,
-      height: 72,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppColors.cream.withValues(alpha: 0.06),
-              ),
-            ),
-          ),
-          Container(
-            width: 48,
-            height: 48,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppColors.cream.withValues(alpha: 0.12),
-              ),
-            ),
-            child: Text(glyph, style: AppText.inter(18, color: p.accent)),
-          ),
-        ],
-      ),
-    );
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
+        constraints: const BoxConstraints(maxWidth: 380),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
           child: TweenAnimationBuilder<double>(
@@ -177,21 +146,23 @@ class EmptyState extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                mark,
-                const SizedBox(height: 18),
+                if (glyph != null) ...[
+                  Text(glyph!, style: AppText.inter(26, color: p.accent)),
+                  const SizedBox(height: 14),
+                ],
                 Text(
                   title,
                   textAlign: TextAlign.center,
-                  style: AppText.display(15, letterSpacing: 0.4),
+                  style: AppText.display(20, lineHeight: 26),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   message,
                   textAlign: TextAlign.center,
                   style: AppText.manrope(
-                    13,
+                    14.5,
                     color: AppColors.muted,
-                    lineHeight: 19,
+                    lineHeight: 22,
                   ),
                 ),
                 if (actionLabel != null) ...[
@@ -199,8 +170,8 @@ class EmptyState extends StatelessWidget {
                   AppButton(
                     label: actionLabel!,
                     onPressed: onAction,
-                    expand: false,
-                    height: 44,
+                    caps: false,
+                    height: 50,
                   ),
                 ],
               ],
@@ -217,7 +188,7 @@ class ErrorState extends StatelessWidget {
   const ErrorState({
     super.key,
     required this.onRetry,
-    this.message = 'Signal lost. Check your connection and try again.',
+    this.message = 'Check your connection and try again.',
   });
   final VoidCallback onRetry;
   final String message;
@@ -231,8 +202,7 @@ class ErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return EmptyState(
-      glyph: '⚠',
-      title: 'SIGNAL LOST',
+      title: "That didn't load",
       message: message,
       actionLabel: 'Try again',
       onAction: onRetry,
@@ -245,7 +215,7 @@ extension AsyncValueUi<T> on AsyncValue<T> {
   Widget whenDrip({
     required Widget Function(T data) data,
     required VoidCallback onRetry,
-    String loadingLabel = 'CALIBRATING...',
+    String loadingLabel = '',
     String? errorMessage,
   }) {
     return when(

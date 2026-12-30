@@ -4,9 +4,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/models/account.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../onboarding/local_selfie.dart';
+import '../onboarding/onboarding_data.dart';
 
 class SessionState {
   const SessionState({
@@ -62,6 +64,11 @@ class SessionController extends Notifier<SessionState> {
       }
       return;
     }
+    // Before the state changes: the router moves on at once, and `/start`
+    // has to know there's something to wait for.
+    if (!wasSignedIn) {
+      ref.read(picksSyncProvider.notifier).set(PicksSync.syncing);
+    }
     state = SessionState(signedIn: true, onboarded: true, user: user);
     if (!wasSignedIn) unawaited(_afterSignIn());
   }
@@ -70,41 +77,51 @@ class SessionController extends Notifier<SessionState> {
   Future<void> signInWithGoogle() =>
       ref.read(authRepositoryProvider).signInWithGoogle();
 
+  /// Whether [prefs] hold an onboarding (not just a quiz or a colour season).
+  static bool _hasPicks(Map<String, dynamic> prefs) =>
+      prefs['gender'] != null ||
+      [
+        'moods',
+        'styles',
+        'colours',
+        'palette',
+        'genres',
+      ].any((k) => (prefs[k] as List?)?.isNotEmpty ?? false);
+
   /// First moments of a session: reconcile this device's picks with the
   /// account's.
   ///
   /// The account is the source of truth. If it already holds picks (a
-  /// returning user, even one who just went through onboarding again), they
-  /// are kept and this device takes them: a repeat onboarding never silently
-  /// overwrites someone's saved personalization. Only an account with no
-  /// picks yet takes the ones made here.
+  /// returning user, even one who just answered a few questions again), they
+  /// are kept until the user says otherwise ([resolvePicks]). An account with
+  /// none takes the ones made here, and the rest of onboarding follows.
   Future<void> _afterSignIn() async {
     final store = ref.read(localStoreProvider);
     final accounts = ref.read(accountRepositoryProvider);
     final sync = ref.read(picksSyncProvider.notifier);
+    sync.set(PicksSync.syncing);
     await store.setOnboarded(true);
     final pending = store.prefsPending;
-    sync.set(PicksSync.syncing);
     try {
       final me = await accounts.me();
-      if (me.onboardingPrefs.isNotEmpty && pending) {
-        // A returning user who just went through onboarding again: their
-        // saved Drip stays exactly as it is until they say otherwise.
-        sync.set(PicksSync.conflict);
-      } else if (me.onboardingPrefs.isNotEmpty) {
-        await ref.read(onboardingProvider.notifier).restore(me.onboardingPrefs);
-        sync.set(PicksSync.idle);
-      } else if (pending) {
-        final picks = ref.read(onboardingProvider);
-        await accounts.updateProfile(
-          onboardingPrefs: picks.toPrefs(),
-          // Scroll ranking prefers fits whose style tags overlap these.
-          styleTags: picks.styleTags,
-        );
-        await store.setPrefsPending(false);
-        await store.setTouchedFields(const {});
+      final known = _hasPicks(me.onboardingPrefs);
+      if (pending && (!known || store.picksOwner == me.id)) {
+        // A new account, or this device's own picks that didn't get through
+        // last time.
+        await _push(me);
         sync.set(PicksSync.saved);
+      } else if (pending) {
+        sync.set(PicksSync.conflict);
+      } else if (known) {
+        await ref
+            .read(onboardingProvider.notifier)
+            .restore(me.onboardingPrefs, skinTone: me.skinTone);
+        await store.setPicksOwner(me.id);
+        await store.setFirstRunPending(false);
+        sync.set(PicksSync.idle);
       } else {
+        // Signed in first, answered nothing yet: a new user.
+        await store.setFirstRunPending(true);
         sync.set(PicksSync.idle);
       }
     } catch (e) {
@@ -115,6 +132,31 @@ class SessionController extends Notifier<SessionState> {
       sync.set(pending ? PicksSync.failed : PicksSync.idle);
     }
     ref.invalidate(accountProvider);
+  }
+
+  /// `PATCH /me` with this device's picks, merged into what [me] holds (PATCH
+  /// replaces the whole object, and the quiz lives there too).
+  Future<void> _push(Account me) async {
+    final store = ref.read(localStoreProvider);
+    final picks = ref.read(onboardingProvider);
+    final prefs = picks.mergedInto(me.onboardingPrefs);
+    // The season can also be picked in Colour Theory, straight on the
+    // account: only a skin tone answered here replaces it.
+    final season = me.onboardingPrefs['colourSeason'];
+    if (season != null && !store.touchedFields.contains('colourSeason')) {
+      prefs['colourSeason'] = season;
+    }
+    await ref
+        .read(accountRepositoryProvider)
+        .updateProfile(
+          onboardingPrefs: prefs,
+          // Scroll ranking prefers fits whose style tags overlap these.
+          styleTags: picks.styleTags,
+          skinTone: picks.skinTone,
+        );
+    await store.setPrefsPending(false);
+    await store.setTouchedFields(const {});
+    await store.setPicksOwner(me.id);
   }
 
   /// A returning user's answer to "update your Drip with these picks?".
@@ -137,46 +179,59 @@ class SessionController extends Notifier<SessionState> {
         if (onboarding.touched.contains('colours'))
           'customColours': mine['customColours'],
       };
+      final next = OnboardingState.fromPrefs(merged);
+      merged['styles'] = next.styleTags;
       await accounts.updateProfile(
         onboardingPrefs: merged,
-        styleTags: OnboardingState.fromPrefs(merged).styleTags,
+        styleTags: next.styleTags,
       );
-      await onboarding.restore(merged);
+      await onboarding.restore(merged, skinTone: me.skinTone);
     } else {
-      await onboarding.restore(me.onboardingPrefs);
+      await onboarding.restore(me.onboardingPrefs, skinTone: me.skinTone);
     }
     await store.setPrefsPending(false);
     await store.setFirstRunPending(false);
+    await store.setPicksOwner(me.id);
     ref.read(picksSyncProvider.notifier).set(PicksSync.idle);
     ref.invalidate(accountProvider);
   }
 
-  /// Finishes onboarding ("ENTER DRIP"): the picks wait for the account, and
-  /// the next sign-in opens on the "your Drip is ready" moment.
-  Future<void> completeOnboarding() async {
+  /// The first answers are in, sign-in comes next: they wait on the device
+  /// for the account, and the rest of onboarding opens once there is one.
+  Future<void> holdPicks() async {
     final store = ref.read(localStoreProvider);
     await ref.read(onboardingProvider.notifier).saveAll();
     await store.setPrefsPending(true);
     await store.setFirstRunPending(true);
-    if (state.signedIn) await _afterSignIn();
   }
 
-  /// Saves picks edited after onboarding (Settings → Your style) to the
-  /// account. Merged into what the account already holds, so other things
-  /// kept there (the colour season picked in Colour Theory) survive.
+  /// Saves the picks to the account, merged into what it already holds, so
+  /// other things kept there (the quiz) survive.
   Future<void> savePicks() async {
-    final accounts = ref.read(accountRepositoryProvider);
-    final picks = ref.read(onboardingProvider);
-    final me = await accounts.me();
-    await accounts.updateProfile(
-      onboardingPrefs: {...me.onboardingPrefs, ...picks.toPrefs()},
-      styleTags: picks.styleTags,
-    );
+    final store = ref.read(localStoreProvider);
     await ref.read(onboardingProvider.notifier).saveAll();
-    await ref.read(localStoreProvider).setPrefsPending(false);
-    await ref.read(localStoreProvider).setTouchedFields(const {});
+    try {
+      final me = await ref.read(accountRepositoryProvider).me();
+      if (store.prefsPending &&
+          store.picksOwner != me.id &&
+          _hasPicks(me.onboardingPrefs)) {
+        // The account couldn't be read at sign-in, and it turns out to be a
+        // returning user's: ask, as we would have then.
+        ref.read(picksSyncProvider.notifier).set(PicksSync.conflict);
+        throw StateError('these picks clash with saved ones');
+      }
+      await _push(me);
+    } catch (_) {
+      // Kept on the device: the next launch sends them.
+      await store.setPrefsPending(true);
+      rethrow;
+    }
     ref.invalidate(accountProvider);
   }
+
+  /// The end of onboarding: never shown again on this account.
+  Future<void> finishOnboarding() =>
+      ref.read(localStoreProvider).setFirstRunPending(false);
 
   Future<void> logout() async {
     await ref.read(authRepositoryProvider).signOut();
@@ -237,37 +292,129 @@ class CustomColour {
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'hex': hex};
 }
 
-/// Everything picked during onboarding (`Drip Onboarding.dc.html`): eras,
-/// genres, colours (plus custom ones), pieces, accessories, labels, fit,
-/// budget and a first name. Kept on the device until sign-in, then sent to the
-/// account as `onboardingPrefs`.
+/// What the user wears, by size. Every part is optional.
+class Sizes {
+  const Sizes({
+    this.top,
+    this.waistIn,
+    this.shoe,
+    this.shoulderCm,
+    this.heightCm,
+  });
+
+  /// XS … 3XL.
+  final String? top;
+
+  /// Trouser waist in inches.
+  final int? waistIn;
+
+  /// UK/India shoe size.
+  final int? shoe;
+  final int? shoulderCm;
+  final int? heightCm;
+
+  bool get isEmpty =>
+      top == null &&
+      waistIn == null &&
+      shoe == null &&
+      shoulderCm == null &&
+      heightCm == null;
+
+  Map<String, dynamic> toJson() => {
+    'top': ?top,
+    if (waistIn != null) ...{'bottom': '$waistIn', 'waistIn': waistIn},
+    if (shoe != null) 'shoe': 'UK $shoe',
+    'shoulderCm': ?shoulderCm,
+    'heightCm': ?heightCm,
+  };
+
+  factory Sizes.fromJson(Object? json) {
+    if (json is! Map) return const Sizes();
+    int? whole(Object? v) => v is num
+        ? v.round()
+        : int.tryParse('${v ?? ''}'.replaceAll(RegExp('[^0-9]'), ''));
+    return Sizes(
+      top: json['top'] as String?,
+      waistIn: whole(json['waistIn'] ?? json['bottom']),
+      shoe: whole(json['shoe']),
+      shoulderCm: whole(json['shoulderCm']),
+      heightCm: whole(json['heightCm']),
+    );
+  }
+
+  /// A size tapped again is cleared, so nothing is a trap.
+  Sizes withTop(String v) => _with(top: () => top == v ? null : v);
+  Sizes withWaist(int v) => _with(waistIn: () => waistIn == v ? null : v);
+  Sizes withShoe(int v) => _with(shoe: () => shoe == v ? null : v);
+  Sizes withShoulder(int? v) => _with(shoulderCm: () => v);
+  Sizes withHeight(int? v) => _with(heightCm: () => v);
+
+  Sizes _with({
+    String? Function()? top,
+    int? Function()? waistIn,
+    int? Function()? shoe,
+    int? Function()? shoulderCm,
+    int? Function()? heightCm,
+  }) => Sizes(
+    top: top == null ? this.top : top(),
+    waistIn: waistIn == null ? this.waistIn : waistIn(),
+    shoe: shoe == null ? this.shoe : shoe(),
+    shoulderCm: shoulderCm == null ? this.shoulderCm : shoulderCm(),
+    heightCm: heightCm == null ? this.heightCm : heightCm(),
+  );
+}
+
+/// Everything the user told us about how they dress. Kept on the device until
+/// sign-in, then sent to the account as `onboardingPrefs` (and `skinTone`).
 class OnboardingState {
   const OnboardingState({
     this.moodIds = const {},
     this.paletteIds = const {},
+    this.avoidIds = const {},
     this.genres = const {},
     this.clothes = const {},
     this.accessories = const {},
     this.brands = const {},
+    this.shoppingApps = const {},
     this.fit = 'regular',
     this.budget = 2500,
+    this.budgetSet = false,
     this.name = '',
     this.customColours = const [],
     this.gender,
     this.occasions = const {},
+    this.sizes = const Sizes(),
+    this.skinTone,
+    this.undertone,
+    this.colourSeason,
   });
 
-  /// Eras (y2k, streetwear, minimal…).
+  /// Styles the feed knows as moods (y2k, streetwear, minimal…).
   final Set<String> moodIds;
 
-  /// Colour ids: the bundled ones and custom ones.
+  /// Colours they reach for, and ones they'd never wear: ids from
+  /// `OnboardingData.colours`, or a custom colour's.
   final Set<String> paletteIds;
+  final Set<String> avoidIds;
+
+  /// Styles that aren't moods (Athleisure, Desi fusion, and more from older
+  /// versions of this flow).
   final Set<String> genres;
   final Set<String> clothes;
   final Set<String> accessories;
+
+  /// Brand names, as on the clothes ("Urban Monkey").
   final Set<String> brands;
+
+  /// Store apps they have (`GET /meta.shoppingApps` ids).
+  final Set<String> shoppingApps;
   final String fit;
+
+  /// Usual spend on one piece, in rupees. A guess until [budgetSet].
   final int budget;
+  final bool budgetSet;
+
+  /// Only from older versions of this flow; the name is Google's now.
   final String name;
   final List<CustomColour> customColours;
 
@@ -277,59 +424,107 @@ class OnboardingState {
 
   /// Occasion ids (see `Occasions`): what the user dresses for most.
   final Set<String> occasions;
+  final Sizes sizes;
+
+  /// `monk-1` … `monk-10` (`OnboardingData.skinTones`), or null.
+  final String? skinTone;
+
+  /// `warm`, `cool` or `neutral`, or null.
+  final String? undertone;
+
+  /// A `GET /colour/seasons` id: worked out from the two above, or picked in
+  /// Colour Theory.
+  final String? colourSeason;
 
   OnboardingState copyWith({
     Set<String>? moodIds,
     Set<String>? paletteIds,
+    Set<String>? avoidIds,
     Set<String>? genres,
     Set<String>? clothes,
     Set<String>? accessories,
     Set<String>? brands,
+    Set<String>? shoppingApps,
     String? fit,
     int? budget,
+    bool? budgetSet,
     String? name,
     List<CustomColour>? customColours,
     String? gender,
     Set<String>? occasions,
+    Sizes? sizes,
+    String? skinTone,
+    String? undertone,
+    String? colourSeason,
   }) => OnboardingState(
     moodIds: moodIds ?? this.moodIds,
     paletteIds: paletteIds ?? this.paletteIds,
+    avoidIds: avoidIds ?? this.avoidIds,
     genres: genres ?? this.genres,
     clothes: clothes ?? this.clothes,
     accessories: accessories ?? this.accessories,
     brands: brands ?? this.brands,
+    shoppingApps: shoppingApps ?? this.shoppingApps,
     fit: fit ?? this.fit,
     budget: budget ?? this.budget,
+    budgetSet: budgetSet ?? this.budgetSet,
     name: name ?? this.name,
     customColours: customColours ?? this.customColours,
     gender: gender ?? this.gender,
     occasions: occasions ?? this.occasions,
+    sizes: sizes ?? this.sizes,
+    skinTone: skinTone ?? this.skinTone,
+    undertone: undertone ?? this.undertone,
+    colourSeason: colourSeason ?? this.colourSeason,
   );
 
-  /// The wire/persisted shape (`PATCH /me { onboardingPrefs }`).
+  /// The wire shape (`PATCH /me { onboardingPrefs }`). `skinTone` isn't in
+  /// it: that's a field of its own.
   Map<String, dynamic> toPrefs() => {
     'moods': moodIds.toList(),
+    'styles': styleTags,
     'colours': paletteIds.toList(),
+    'avoidColours': avoidIds.toList(),
     'customColours': [for (final c in customColours) c.toJson()],
     'genres': genres.toList(),
     'clothes': clothes.toList(),
     'accessories': accessories.toList(),
     'brands': brands.toList(),
+    'shoppingApps': shoppingApps.toList(),
     'fit': fit,
-    'budget': budget,
-    'name': name,
+    if (budgetSet) 'budget': budget,
+    if (name.isNotEmpty) 'name': name,
     'gender': ?gender,
     'occasions': occasions.toList(),
+    'sizes': sizes.toJson(),
+    'undertone': ?undertone,
+    'colourSeason': ?colourSeason,
   };
 
-  /// Style tags the feed ranks on: eras first, then genres (API max 20).
+  /// Which side of the shop loose pieces come from: `men`, `women`, or null
+  /// for both.
+  String? get shopsFor => switch (gender) {
+    'male' => 'men',
+    'female' => 'women',
+    _ => null,
+  };
+
+  Map<String, dynamic> mergedInto(Map<String, dynamic> saved) => {
+    ...saved,
+    ...toPrefs(),
+  };
+
+  /// Style tags the feed ranks on: moods first, then the rest (API max 20).
   List<String> get styleTags => [
     ...moodIds,
     for (final g in genres)
       g.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-'),
   ].take(20).toList();
 
-  factory OnboardingState.fromPrefs(Map<String, dynamic> m) {
+  factory OnboardingState.fromPrefs(
+    Map<String, dynamic> m, {
+    String? skinTone,
+  }) {
     Set<String> set(Object? v) => {
       for (final x in (v as List?) ?? const []) '$x',
     };
@@ -337,15 +532,22 @@ class OnboardingState {
       moodIds: set(m['moods']),
       // Older accounts stored the colour picks under "palette".
       paletteIds: set(m['colours'] ?? m['palette']),
+      avoidIds: set(m['avoidColours']),
       genres: set(m['genres']),
       clothes: set(m['clothes']),
       accessories: set(m['accessories']),
       brands: set(m['brands']),
+      shoppingApps: set(m['shoppingApps']),
       fit: m['fit'] as String? ?? 'regular',
       budget: (m['budget'] as num?)?.toInt() ?? 2500,
+      budgetSet: m['budget'] is num,
       name: m['name'] as String? ?? '',
       gender: m['gender'] as String?,
       occasions: set(m['occasions']),
+      sizes: Sizes.fromJson(m['sizes']),
+      skinTone: skinTone ?? m['skinTone'] as String?,
+      undertone: m['undertone'] as String?,
+      colourSeason: m['colourSeason'] as String?,
       customColours: [
         for (final c in (m['customColours'] as List?) ?? const [])
           if (c is Map)
@@ -380,13 +582,20 @@ class OnboardingController extends Notifier<OnboardingState> {
     );
   }
 
+  static String _json(OnboardingState s) =>
+      jsonEncode({...s.toPrefs(), 'skinTone': ?s.skinTone});
+
+  void _touch(String field) {
+    final store = ref.read(localStoreProvider);
+    if (store.touchedFields.contains(field)) return;
+    unawaited(store.setTouchedFields({...store.touchedFields, field}));
+  }
+
   void _set(OnboardingState next, [String? field]) {
     state = next;
     final store = ref.read(localStoreProvider);
-    unawaited(store.setFlowJson(jsonEncode(next.toPrefs())));
-    if (field != null && !store.touchedFields.contains(field)) {
-      unawaited(store.setTouchedFields({...store.touchedFields, field}));
-    }
+    unawaited(store.setFlowJson(_json(next)));
+    if (field != null) _touch(field);
   }
 
   /// The prefs fields the user changed since the device last matched the
@@ -399,10 +608,25 @@ class OnboardingController extends Notifier<OnboardingState> {
   void toggleMood(String id) =>
       _set(state.copyWith(moodIds: _toggled(state.moodIds, id)), 'moods');
   void setMoods(Set<String> ids) => _set(state.copyWith(moodIds: ids), 'moods');
-  void togglePalette(String id) => _set(
-    state.copyWith(paletteIds: _toggled(state.paletteIds, id)),
-    'colours',
-  );
+
+  /// One tap loves a colour, the next bans it, a third lets it go.
+  void cycleColour(String id) {
+    final loved = state.paletteIds.contains(id);
+    final banned = state.avoidIds.contains(id);
+    _set(
+      state.copyWith(
+        paletteIds: loved || banned
+            ? ({...state.paletteIds}..remove(id))
+            : {...state.paletteIds, id},
+        avoidIds: loved
+            ? {...state.avoidIds, id}
+            : ({...state.avoidIds}..remove(id)),
+      ),
+      'colours',
+    );
+    _touch('avoidColours');
+  }
+
   void toggleGenre(String g) =>
       _set(state.copyWith(genres: _toggled(state.genres, g)), 'genres');
   void toggleCloth(String c) =>
@@ -419,24 +643,33 @@ class OnboardingController extends Notifier<OnboardingState> {
   );
   void setGender(String v) => _set(state.copyWith(gender: v), 'gender');
   void setFit(String id) => _set(state.copyWith(fit: id), 'fit');
-  void setBudget(int v) => _set(state.copyWith(budget: v), 'budget');
-  void setName(String v) => _set(state.copyWith(name: v), 'name');
+  void setBudget(int v) =>
+      _set(state.copyWith(budget: v, budgetSet: true), 'budget');
+  void setSizes(Sizes v) => _set(state.copyWith(sizes: v), 'sizes');
+  void toggleShoppingApp(String id) => _set(
+    state.copyWith(shoppingApps: _toggled(state.shoppingApps, id)),
+    'shoppingApps',
+  );
 
-  /// Adds (and selects) a colour of the user's own. False at the six-colour cap.
-  bool addCustomColour(String name, int hex) {
-    if (state.customColours.length >= 6) return false;
-    final id = 'c${DateTime.now().microsecondsSinceEpoch}';
-    final label = name.trim().isEmpty
-        ? '#${(hex & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}'
-        : name.trim();
+  /// Ticks the store apps found on the phone, unless the user already said
+  /// which they have.
+  void suggestShoppingApps(Set<String> ids) {
+    if (ids.isEmpty || touched.contains('shoppingApps')) return;
+    if (state.shoppingApps.isNotEmpty) return;
+    _set(state.copyWith(shoppingApps: ids), 'shoppingApps');
+  }
+
+  /// Skin tone and undertone, and the colour season they point to (what the
+  /// feed ranks on).
+  void setSkin({String? tone, String? undertone}) {
+    final next = state.copyWith(skinTone: tone, undertone: undertone);
     _set(
-      state.copyWith(
-        customColours: [...state.customColours, CustomColour(id, label, hex)],
-        paletteIds: {...state.paletteIds, id},
+      next.copyWith(
+        colourSeason: OnboardingData.seasonFor(next.skinTone, next.undertone),
       ),
-      'colours',
+      'undertone',
     );
-    return true;
+    _touch('colourSeason');
   }
 
   void removeCustomColour(String id) => _set(
@@ -458,13 +691,13 @@ class OnboardingController extends Notifier<OnboardingState> {
   Future<void> saveAll() async {
     await saveMoods();
     await savePalette();
-    await ref.read(localStoreProvider).setFlowJson(jsonEncode(state.toPrefs()));
+    await ref.read(localStoreProvider).setFlowJson(_json(state));
   }
 
   /// Replaces everything with the account's saved picks (returning user).
   /// The device now matches the account, so nothing counts as changed.
-  Future<void> restore(Map<String, dynamic> prefs) async {
-    state = OnboardingState.fromPrefs(prefs);
+  Future<void> restore(Map<String, dynamic> prefs, {String? skinTone}) async {
+    state = OnboardingState.fromPrefs(prefs, skinTone: skinTone);
     await saveAll();
     await ref.read(localStoreProvider).setTouchedFields(const {});
   }

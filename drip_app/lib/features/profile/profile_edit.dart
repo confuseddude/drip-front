@@ -6,7 +6,6 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/widgets/app_button.dart';
 import '../../core/widgets/controls.dart';
 import '../../core/widgets/overlays.dart';
 import '../../data/api/api_client.dart';
@@ -14,30 +13,45 @@ import '../../data/models/account.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/account_repository.dart';
 import '../wardrobe/wardrobe_controller.dart' show imageContentType;
+import 'page_kit.dart';
 
 /// Editing the public profile: the picture, the username and the name. These
 /// live on the account (`/me`), unlike selfies, which stay on the phone.
 
-/// "EDIT ✎" on your profile: photo, name, username.
+/// "Edit profile": picture, name, username, a line about you.
 Future<void> showEditProfileSheet(BuildContext context, WidgetRef ref) async {
+  final me = ref.read(accountProvider).value;
+  final bio = me?.bio ?? '';
   final pick = await showDripSheet<String>(
     context,
-    builder: (ctx) => SheetContent(
-      title: 'EDIT PROFILE',
+    scrollable: true,
+    builder: (ctx) => SheetBody(
+      title: 'Edit profile',
       children: [
-        for (final (id, label) in const [
-          ('photo', 'PROFILE PHOTO'),
-          ('name', 'NAME'),
-          ('username', 'USERNAME'),
-        ]) ...[
-          AppButton(
-            label: label,
-            style: AppButtonStyle.outline,
-            height: 44,
-            onPressed: () => Navigator.of(ctx).pop(id),
+        for (final (id, icon, label, detail) in [
+          ('photo', Icons.person_outline_rounded, 'Picture', null),
+          ('name', Icons.badge_outlined, 'Name', me?.displayName),
+          (
+            'username',
+            Icons.alternate_email_rounded,
+            'Username',
+            me?.username == null
+                ? 'Pick one so people can find you'
+                : me!.username,
           ),
-          const SizedBox(height: 10),
-        ],
+          (
+            'bio',
+            Icons.edit_note_rounded,
+            'About you',
+            bio.isEmpty ? 'A line on how you dress' : bio,
+          ),
+        ])
+          ActionRow(
+            icon: icon,
+            label: label,
+            detail: detail,
+            onTap: () => Navigator.of(ctx).pop(id),
+          ),
       ],
     ),
   );
@@ -49,6 +63,8 @@ Future<void> showEditProfileSheet(BuildContext context, WidgetRef ref) async {
       await showDisplayNameSheet(context, ref);
     case 'username':
       await showUsernameSheet(context, ref);
+    case 'bio':
+      await showBioSheet(context, ref);
   }
 }
 
@@ -72,31 +88,21 @@ Future<void> showProfilePhotoSheet(BuildContext context, WidgetRef ref) async {
   final hasPhoto = ref.read(accountProvider).value?.photoUrl != null;
   final choice = await showDripSheet<String>(
     context,
-    builder: (ctx) => SheetContent(
-      title: 'PROFILE PHOTO',
-      subtitle: 'Anyone who sees your profile will see this picture.',
+    builder: (ctx) => SheetBody(
+      title: 'Your picture',
+      lead: 'Anyone who opens your profile sees it.',
       children: [
-        AppButton(
-          label: 'CHOOSE FROM GALLERY',
-          height: 44,
-          onPressed: () => Navigator.of(ctx).pop('gallery'),
-        ),
-        const SizedBox(height: 10),
-        AppButton(
-          label: 'TAKE A PHOTO',
-          style: AppButtonStyle.outline,
-          height: 44,
-          onPressed: () => Navigator.of(ctx).pop('camera'),
-        ),
-        if (hasPhoto) ...[
-          const SizedBox(height: 10),
-          AppButton(
-            label: 'REMOVE PHOTO',
-            style: AppButtonStyle.outline,
-            height: 44,
-            onPressed: () => Navigator.of(ctx).pop('remove'),
+        for (final (id, icon, label) in [
+          ('gallery', Icons.photo_library_outlined, 'Choose from my photos'),
+          ('camera', Icons.photo_camera_outlined, 'Take one now'),
+          if (hasPhoto)
+            ('remove', Icons.delete_outline_rounded, 'Remove this one'),
+        ])
+          ActionRow(
+            icon: icon,
+            label: label,
+            onTap: () => Navigator.of(ctx).pop(id),
           ),
-        ],
       ],
     ),
   );
@@ -244,74 +250,166 @@ class _UsernameSheetState extends ConsumerState<_UsernameSheet> {
         : ok
         ? ('@$u is free', AppColors.cyan)
         : ('Letters, numbers, dots and underscores', AppColors.muted);
-    return SheetContent(
-      title: 'USERNAME',
-      subtitle: 'How people find you on Drip.',
+    return SheetBody(
+      title: 'Username',
+      lead: 'How people find you on Drip.',
       children: [
         DripField(
           controller: _text,
           hint: 'yourname',
           autofocus: true,
           radius: 14,
-          leading: Text('@', style: AppText.mono(14, color: AppColors.muted)),
+          leading: Text(
+            '@',
+            style: AppText.manrope(16, color: AppColors.muted),
+          ),
           textInputAction: TextInputAction.done,
           onChanged: _changed,
           onSubmitted: (_) => ok ? _save() : null,
         ),
         const SizedBox(height: 8),
-        Text(status.$1, style: AppText.mono(10, color: status.$2)),
+        Text(status.$1, style: AppText.manrope(13, color: status.$2)),
         const SizedBox(height: 16),
-        AppButton(
-          label: 'SAVE USERNAME',
-          height: 44,
-          loading: _saving,
-          onPressed: ok && !_saving ? _save : null,
+        PillButton(
+          'Save',
+          kind: PillKind.accent,
+          expand: true,
+          busy: _saving,
+          onTap: ok && !_saving ? _save : null,
         ),
       ],
     );
   }
 }
 
-/// Change the name shown on the profile (empty → back to the Google name).
-Future<void> showDisplayNameSheet(BuildContext context, WidgetRef ref) async {
-  final Account? account = ref.read(accountProvider).value;
-  final text = TextEditingController(text: account?.displayName ?? '');
-  final name = await showDripSheet<String>(
-    context,
-    builder: (ctx) => SheetContent(
-      title: 'NAME',
-      subtitle:
-          'Shown on your profile. Leave it empty to use your Google name.',
+/// One line of text in a sheet. Pops what was typed, or null when dismissed.
+Future<String?> _askText(
+  BuildContext context, {
+  required String title,
+  required String lead,
+  required String hint,
+  required String initial,
+  required int max,
+  int lines = 1,
+}) => showDripSheet<String>(
+  context,
+  builder: (_) => _TextSheet(
+    title: title,
+    lead: lead,
+    hint: hint,
+    initial: initial,
+    max: max,
+    lines: lines,
+  ),
+);
+
+class _TextSheet extends StatefulWidget {
+  const _TextSheet({
+    required this.title,
+    required this.lead,
+    required this.hint,
+    required this.initial,
+    required this.max,
+    required this.lines,
+  });
+  final String title;
+  final String lead;
+  final String hint;
+  final String initial;
+  final int max;
+  final int lines;
+
+  @override
+  State<_TextSheet> createState() => _TextSheetState();
+}
+
+class _TextSheetState extends State<_TextSheet> {
+  late final _text = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final over = _text.text.trim().length - widget.max;
+    return SheetBody(
+      title: widget.title,
+      lead: widget.lead,
       children: [
         DripField(
-          controller: text,
-          hint: 'Your name',
+          controller: _text,
+          hint: widget.hint,
           autofocus: true,
           radius: 14,
-          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+          maxLines: widget.lines,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          over > 0
+              ? '$over over. Keep it to ${widget.max} characters'
+              : 'Up to ${widget.max} characters',
+          style: AppText.manrope(
+            13,
+            color: over > 0 ? AppColors.red : AppColors.muted,
+          ),
         ),
         const SizedBox(height: 16),
-        AppButton(
-          label: 'SAVE NAME',
-          height: 44,
-          onPressed: () => Navigator.of(ctx).pop(text.text),
+        PillButton(
+          'Save',
+          kind: PillKind.accent,
+          expand: true,
+          onTap: over > 0
+              ? null
+              : () => Navigator.of(context).pop(_text.text.trim()),
         ),
       ],
-    ),
-  );
-  text.dispose();
-  if (name == null || !context.mounted) return;
-  final trimmed = name.trim();
-  if (trimmed.length > 40) {
-    showDripToast(context, 'Keep it to 40 characters');
-    return;
+    );
   }
+}
+
+/// Change the name shown on the profile (empty: back to the Google name).
+Future<void> showDisplayNameSheet(BuildContext context, WidgetRef ref) async {
+  final Account? account = ref.read(accountProvider).value;
+  final name = await _askText(
+    context,
+    title: 'Name',
+    lead: 'Shown on your profile. Leave it empty to use your Google name.',
+    hint: 'Your name',
+    initial: account?.displayName ?? '',
+    max: 40,
+  );
+  if (name == null || !context.mounted) return;
   try {
     await ref
         .read(accountRepositoryProvider)
-        .setDisplayName(trimmed.isEmpty ? null : trimmed);
+        .setDisplayName(name.isEmpty ? null : name);
     ref.invalidate(accountProvider);
     if (context.mounted) showDripToast(context, 'Name updated');
+  } on ApiException catch (e) {
+    if (context.mounted) showDripToast(context, e.friendly);
+  }
+}
+
+/// A line under the name: how you dress, in your words.
+Future<void> showBioSheet(BuildContext context, WidgetRef ref) async {
+  final bio = await _askText(
+    context,
+    title: 'About you',
+    lead: 'A line under your name. How you dress, what you hunt for.',
+    hint: 'Thrift first, then the good shoes.',
+    initial: ref.read(accountProvider).value?.bio ?? '',
+    max: 150,
+    lines: 3,
+  );
+  if (bio == null || !context.mounted) return;
+  try {
+    await ref.read(socialRepositoryProvider).setBio(bio);
+    ref.invalidate(accountProvider);
+    if (context.mounted) showDripToast(context, 'Saved');
   } on ApiException catch (e) {
     if (context.mounted) showDripToast(context, e.friendly);
   }

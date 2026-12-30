@@ -17,9 +17,8 @@ import '../onboarding/onboarding_widgets.dart';
 
 /// One answer on a quiz question.
 class QuizOption {
-  const QuizOption(this.id, this.emoji, this.label);
+  const QuizOption(this.id, this.label);
   final String id;
-  final String emoji;
   final String label;
 }
 
@@ -44,10 +43,10 @@ const styleQuiz = [
     'What would you spend on a whole outfit?',
     'Keeps the fits you see in your price range.',
     [
-      QuizOption('u2k', '🪙', 'Under ₹2,000'),
-      QuizOption('2to5k', '💸', '₹2,000 – 5,000'),
-      QuizOption('5to10k', '💳', '₹5,000 – 10,000'),
-      QuizOption('10kplus', '💎', '₹10,000 and up'),
+      QuizOption('u2k', 'Under ₹2,000'),
+      QuizOption('2to5k', '₹2,000 – 5,000'),
+      QuizOption('5to10k', '₹5,000 – 10,000'),
+      QuizOption('10kplus', '₹10,000 and up'),
     ],
   ),
   QuizQuestion(
@@ -55,10 +54,10 @@ const styleQuiz = [
     'What gets you to hit buy?',
     'So the feed leads with what convinces you.',
     [
-      QuizOption('deal', '🏷️', 'A good deal'),
-      QuizOption('exact', '🎯', 'The exact piece I pictured'),
-      QuizOption('styled', '🧍', 'Seeing it styled head to toe'),
-      QuizOption('brand', '⭐', 'A label I trust'),
+      QuizOption('deal', 'A good deal'),
+      QuizOption('exact', 'The exact piece I pictured'),
+      QuizOption('styled', 'Seeing it styled head to toe'),
+      QuizOption('brand', 'A label I trust'),
     ],
   ),
   QuizQuestion(
@@ -66,11 +65,11 @@ const styleQuiz = [
     'What are you dressing for next?',
     'Your next few fits lean towards it.',
     [
-      QuizOption('work', '💼', 'College or work'),
-      QuizOption('night', '🌙', 'A night out'),
-      QuizOption('trip', '✈️', 'A trip'),
-      QuizOption('function', '🎉', 'A wedding or function'),
-      QuizOption('everyday', '☕', 'Just everyday'),
+      QuizOption('work', 'College or work'),
+      QuizOption('night', 'A night out'),
+      QuizOption('trip', 'A trip'),
+      QuizOption('function', 'A wedding or function'),
+      QuizOption('everyday', 'Just everyday'),
     ],
   ),
   QuizQuestion(
@@ -78,10 +77,10 @@ const styleQuiz = [
     'How loud do you dress?',
     'Sets how bold your feed gets.',
     [
-      QuizOption('quiet', '🤍', 'Quiet and clean'),
-      QuizOption('statement', '✨', 'One statement piece'),
-      QuizOption('loud', '📣', 'Head-turning'),
-      QuizOption('mood', '🎲', 'Depends on the day'),
+      QuizOption('quiet', 'Quiet and clean'),
+      QuizOption('statement', 'One statement piece'),
+      QuizOption('loud', 'Head-turning'),
+      QuizOption('mood', 'Depends on the day'),
     ],
   ),
   QuizQuestion(
@@ -89,10 +88,10 @@ const styleQuiz = [
     "What's your colour comfort zone?",
     'On top of the palette you picked.',
     [
-      QuizOption('neutral', '🤎', 'Neutrals only'),
-      QuizOption('pop', '🟡', 'Neutrals with one pop'),
-      QuizOption('full', '🌈', 'Full colour'),
-      QuizOption('black', '🖤', 'All black'),
+      QuizOption('neutral', 'Neutrals only'),
+      QuizOption('pop', 'Neutrals with one pop'),
+      QuizOption('full', 'Full colour'),
+      QuizOption('black', 'All black'),
     ],
   ),
   QuizQuestion(
@@ -100,10 +99,10 @@ const styleQuiz = [
     'What matters most in a piece?',
     'Breaks the tie between two similar pieces.',
     [
-      QuizOption('comfort', '🛋️', 'Comfort'),
-      QuizOption('cut', '📐', 'Fit and cut'),
-      QuizOption('fabric', '🧵', 'Fabric and quality'),
-      QuizOption('trend', '📈', 'Being on trend'),
+      QuizOption('comfort', 'Comfort'),
+      QuizOption('cut', 'Fit and cut'),
+      QuizOption('fabric', 'Fabric and quality'),
+      QuizOption('trend', 'Being on trend'),
     ],
   ),
   QuizQuestion(
@@ -111,10 +110,10 @@ const styleQuiz = [
     'Where do you shop the most?',
     'Points us at stores you already buy from.',
     [
-      QuizOption('highstreet', '🛍️', 'High-street stores'),
-      QuizOption('marketplace', '📦', 'Online marketplaces'),
-      QuizOption('local', '🪡', 'Indian labels'),
-      QuizOption('thrift', '♻️', 'Thrift and vintage'),
+      QuizOption('highstreet', 'High-street stores'),
+      QuizOption('marketplace', 'Online marketplaces'),
+      QuizOption('local', 'Indian labels'),
+      QuizOption('thrift', 'Thrift and vintage'),
     ],
   ),
   QuizQuestion(
@@ -122,10 +121,10 @@ const styleQuiz = [
     'When do you usually shop?',
     'Tells us when to show new drops, and when deals.',
     [
-      QuizOption('sales', '🔥', 'Sales and drops'),
-      QuizOption('need', '🧾', 'When I need something'),
-      QuizOption('monthly', '📅', 'Every month or so'),
-      QuizOption('impulse', '⚡', 'Whenever something hits'),
+      QuizOption('sales', 'Sales and drops'),
+      QuizOption('need', 'When I need something'),
+      QuizOption('monthly', 'Every month or so'),
+      QuizOption('impulse', 'Whenever something hits'),
     ],
   ),
   QuizQuestion(
@@ -133,10 +132,10 @@ const styleQuiz = [
     "What's the weather like where you live?",
     "So we don't suggest wool in a heatwave.",
     [
-      QuizOption('humid', '💧', 'Hot and humid'),
-      QuizOption('dry', '☀️', 'Hot and dry'),
-      QuizOption('mild', '🌤️', 'Mild most of the year'),
-      QuizOption('cold', '❄️', 'Properly cold winters'),
+      QuizOption('humid', 'Hot and humid'),
+      QuizOption('dry', 'Hot and dry'),
+      QuizOption('mild', 'Mild most of the year'),
+      QuizOption('cold', 'Properly cold winters'),
     ],
   ),
   QuizQuestion(
@@ -144,9 +143,9 @@ const styleQuiz = [
     'How adventurous should your feed be?',
     'How often we slip in something new.',
     [
-      QuizOption('safe', '✅', "Safe bets I'd wear tomorrow"),
-      QuizOption('mix', '⚖️', 'A mix of both'),
-      QuizOption('push', '🚀', 'Push me out of my comfort zone'),
+      QuizOption('safe', "Safe bets I'd wear tomorrow"),
+      QuizOption('mix', 'A mix of both'),
+      QuizOption('push', 'Push me out of my comfort zone'),
     ],
   ),
 ];
@@ -319,8 +318,8 @@ class _StyleQuizScreenState extends ConsumerState<StyleQuizScreen> {
                       scale: 0.9,
                       onTap: _close,
                       child: const SizedBox(
-                        width: 44,
-                        height: 44,
+                        width: 48,
+                        height: 48,
                         child: Icon(
                           Icons.close_rounded,
                           size: 22,
@@ -338,8 +337,12 @@ class _StyleQuizScreenState extends ConsumerState<StyleQuizScreen> {
                     ),
                     const SizedBox(width: 14),
                     Text(
-                      _done ? 'DONE' : '${_at + 1}/${styleQuiz.length}',
-                      style: AppText.mono(11, color: AppColors.muted),
+                      _done ? 'Done' : '${_at + 1} of ${styleQuiz.length}',
+                      style: AppText.manrope(
+                        13,
+                        weight: FontWeight.w600,
+                        color: AppColors.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -376,7 +379,6 @@ class _StyleQuizScreenState extends ConsumerState<StyleQuizScreen> {
                         )
                       : _QuestionView(
                           key: ValueKey(q.id),
-                          number: _at + 1,
                           question: q,
                           picked: _answers[q.id],
                           onPick: (o) => _pick(q, o),
@@ -392,13 +394,13 @@ class _StyleQuizScreenState extends ConsumerState<StyleQuizScreen> {
                         opacity: _at > 0 ? 1 : 0,
                         duration: Motion.dur(context, Motion.quick),
                         child: _TextAction(
-                          'BACK',
+                          'Back',
                           onTap: _at > 0 ? _back : null,
                         ),
                       ),
                       const Spacer(),
                       _TextAction(
-                        _answers.containsKey(q.id) ? 'NEXT' : 'SKIP',
+                        _answers.containsKey(q.id) ? 'Next' : 'Skip',
                         onTap: _skip,
                       ),
                     ],
@@ -416,36 +418,31 @@ class _StyleQuizScreenState extends ConsumerState<StyleQuizScreen> {
 class _QuestionView extends StatelessWidget {
   const _QuestionView({
     super.key,
-    required this.number,
     required this.question,
     required this.picked,
     required this.onPick,
   });
 
-  final int number;
   final QuizQuestion question;
   final String? picked;
   final ValueChanged<QuizOption> onPick;
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.palette.accent;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
       children: [
-        Text(
-          'QUESTION ${number.toString().padLeft(2, '0')}',
-          style: AppText.mono(10, color: accent, letterSpacing: 2),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          question.question.toUpperCase(),
-          style: AppText.display(24, lineHeight: 30),
+        Semantics(
+          header: true,
+          child: Text(
+            question.question.toUpperCase(),
+            style: AppText.display(28, lineHeight: 33),
+          ),
         ),
         const SizedBox(height: 10),
         Text(
           question.why,
-          style: AppText.manrope(13, color: AppColors.muted, lineHeight: 19),
+          style: AppText.manrope(15, color: AppColors.muted, lineHeight: 21),
         ),
         const SizedBox(height: 26),
         for (final (i, o) in question.options.indexed) ...[
@@ -488,7 +485,8 @@ class _OptionCard extends StatelessWidget {
       semanticLabel: '${option.label}${on ? ', picked' : ''}',
       child: AnimatedContainer(
         duration: quick,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
           color: on ? accent.withValues(alpha: 0.12) : AppColors.surface,
           borderRadius: BorderRadius.circular(18),
@@ -499,12 +497,10 @@ class _OptionCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Text(option.emoji, style: const TextStyle(fontSize: 22)),
-            const SizedBox(width: 14),
             Expanded(
               child: Text(
                 option.label,
-                style: AppText.manrope(15, weight: FontWeight.w600),
+                style: AppText.manrope(17, weight: FontWeight.w700),
               ),
             ),
             AnimatedScale(
@@ -569,7 +565,11 @@ class _TextAction extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         child: Text(
           label,
-          style: AppText.mono(11, color: AppColors.muted, letterSpacing: 1.6),
+          style: AppText.manrope(
+            14,
+            weight: FontWeight.w700,
+            color: AppColors.muted,
+          ),
         ),
       ),
     );
@@ -638,11 +638,11 @@ class _Finished extends StatelessWidget {
           const SizedBox(height: 14),
           Text(
             saving
-                ? 'SAVING…'
+                ? 'Saving…'
                 : failed
-                ? 'NOT SAVED YET'
-                : '$answered OF ${styleQuiz.length} ANSWERED',
-            style: AppText.mono(10, color: accent, letterSpacing: 1.6),
+                ? 'Not saved yet'
+                : '$answered of ${styleQuiz.length} answered',
+            style: AppText.manrope(14, weight: FontWeight.w700, color: accent),
           ),
           const Spacer(),
           if (failed)

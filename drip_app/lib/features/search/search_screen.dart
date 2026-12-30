@@ -7,10 +7,12 @@ import '../../core/theme/app_text.dart';
 import '../../core/utils/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/drip_image.dart';
+import '../../core/widgets/overlays.dart';
 import '../../core/widgets/pills.dart';
 import '../../core/widgets/states.dart';
 import '../../core/widgets/tap.dart';
 import '../../core/widgets/top_bar.dart';
+import '../../data/mock/mock_content.dart';
 import '../../routing/main_shell.dart';
 import '../../data/repositories/outfit_repository.dart';
 import '../outfits/outfit_controller.dart';
@@ -61,36 +63,46 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final peopleCount = results?.value?.creatorHandles.length;
     final vibesCount = results?.value?.vibes.length;
 
-    String label(String base, int? n) => n == null ? base : '$base ($n)';
+    String label(String base, int? n) => n == null ? base : '$base $n';
 
     return ShellPage(
       child: Column(
         children: [
           DripTopBar(
-            title: 'FIND DRIP',
-            card: true,
-            height: 50,
+            title: 'Search',
             leading: const BackGlyph(),
-            trailing: GlyphButton(
-              '✦',
-              mono: true,
+            trailing: Tap(
               onTap: () => context.push('/stylist'),
-              label: 'Ask Taylor',
+              semanticLabel: 'Ask Taylor',
+              scale: 0.92,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: DripAvatar(MockContent.taylorAvatar, size: 34),
+                ),
+              ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Container(
-              padding: const EdgeInsets.all(12),
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.only(left: 16),
               decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: accent),
+                color: AppColors.elevated,
+                borderRadius: BorderRadius.circular(
+                  18 * context.palette.roundness,
+                ),
               ),
               child: Row(
                 children: [
-                  Text('⌕', style: AppText.inter(14, color: accent)),
-                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.search_rounded,
+                    size: 22,
+                    color: AppColors.muted,
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: _controller,
@@ -100,12 +112,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       onChanged: (_) => setState(() {}),
                       onSubmitted: _submit,
                       cursorColor: accent,
-                      style: AppText.manrope(13),
+                      style: AppText.manrope(16),
                       decoration: InputDecoration(
                         isCollapsed: true,
                         border: InputBorder.none,
-                        hintText: 'Search fits, vibes, eras...',
-                        hintStyle: AppText.manrope(13, color: AppColors.muted),
+                        hintText: 'Fits, vibes, people',
+                        hintStyle: AppText.manrope(16, color: AppColors.muted),
                       ),
                     ),
                   ),
@@ -113,9 +125,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     Tap(
                       onTap: () => setState(_controller.clear),
                       semanticLabel: 'Clear search',
-                      child: Text(
-                        '✕',
-                        style: AppText.inter(14, color: AppColors.muted),
+                      child: const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 20,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ),
                 ],
@@ -130,17 +147,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 spacing: 8,
                 children: [
                   FilterPill(
-                    label: label('FITS', fitsCount),
+                    label: label('Fits', fitsCount),
                     selected: _tab == 0,
                     onTap: () => setState(() => _tab = 0),
                   ),
                   FilterPill(
-                    label: label('PEOPLE', peopleCount),
+                    label: label('People', peopleCount),
                     selected: _tab == 1,
                     onTap: () => setState(() => _tab = 1),
                   ),
                   FilterPill(
-                    label: label('VIBES', vibesCount),
+                    label: label('Vibes', vibesCount),
                     selected: _tab == 2,
                     onTap: () => setState(() => _tab = 2),
                   ),
@@ -187,46 +204,34 @@ class _RecentSearches extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final recents = ref.watch(recentSearchesProvider);
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 0),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.all(Radius.circular(24)),
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const SectionLabel('RECENT SEARCHES'),
+              Text(
+                'Lately',
+                style: AppText.manrope(17, weight: FontWeight.w800),
+              ),
               if (recents.isNotEmpty)
-                Tap(
+                TextAction(
+                  'Clear',
                   onTap: () =>
                       ref.read(recentSearchesProvider.notifier).clear(),
-                  child: Text(
-                    'CLEAR',
-                    style: AppText.mono(9, color: AppColors.cyan),
-                  ),
                 ),
             ],
           ),
           const SizedBox(height: 12),
           if (recents.isEmpty)
             Text(
-              'Nothing here yet. Your searches will show up here.',
-              style: AppText.manrope(12, color: AppColors.muted),
+              'Your searches will wait here.',
+              style: AppText.manrope(14, color: AppColors.muted),
             )
           else
             for (final r in recents)
-              Container(
-                padding: const EdgeInsets.only(bottom: 8),
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  border: r == recents.last
-                      ? null
-                      : Border(bottom: BorderSide(color: AppColors.elevated)),
-                ),
+              SizedBox(
                 child: Row(
                   children: [
                     Expanded(
@@ -234,17 +239,18 @@ class _RecentSearches extends ConsumerWidget {
                         onTap: () => onPick(r),
                         child: Row(
                           children: [
-                            Text(
-                              '⏱',
-                              style: AppText.inter(12, color: AppColors.muted),
+                            const Icon(
+                              Icons.history_rounded,
+                              size: 19,
+                              color: AppColors.muted,
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 12),
                             Flexible(
                               child: Text(
                                 r,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppText.manrope(13),
+                                style: AppText.manrope(15),
                               ),
                             ),
                           ],
@@ -255,11 +261,13 @@ class _RecentSearches extends ConsumerWidget {
                       onTap: () =>
                           ref.read(recentSearchesProvider.notifier).remove(r),
                       semanticLabel: 'Remove $r',
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 12),
-                        child: Text(
-                          '✕',
-                          style: AppText.inter(12, color: AppColors.muted),
+                      child: const SizedBox(
+                        width: 48,
+                        height: 44,
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: AppColors.muted,
                         ),
                       ),
                     ),
@@ -280,38 +288,21 @@ class _TrendingVibes extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final vibes = ref.watch(trendingVibesProvider).value ?? const <String>[];
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.all(Radius.circular(24)),
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionLabel('TRENDING VIBES'),
+          Text(
+            'Try a vibe',
+            style: AppText.manrope(17, weight: FontWeight.w800),
+          ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               for (final v in vibes)
-                Tap(
-                  onTap: () => onPick(v),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.elevated,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '✦ $v',
-                      style: AppText.mono(9, color: AppColors.cyan),
-                    ),
-                  ),
-                ),
+                Tap(onTap: () => onPick(v), child: _Vibe(v)),
             ],
           ),
         ],
@@ -339,22 +330,24 @@ class _LiveResults extends ConsumerWidget {
     Widget empty(String what) => Padding(
       padding: const EdgeInsets.only(top: 32),
       child: EmptyState(
-        title: 'NO $what FOUND',
-        message:
-            'Try a different word — or hit search to see everything close.',
+        title: 'No $what for that',
+        message: 'Try another word.',
       ),
     );
 
     switch (tab) {
       case 0:
-        if (fits.isEmpty) return empty('FITS');
+        if (fits.isEmpty) return empty('fits');
         return Column(
           children: [
             for (final o in fits.take(8))
               Tap(
                 onTap: () => context.push('/outfit/${o.id}'),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
                   child: Row(
                     children: [
                       ClipRRect(
@@ -362,7 +355,7 @@ class _LiveResults extends ConsumerWidget {
                         child: SizedBox(
                           width: 48,
                           height: 56,
-                          child: DripImage(o.image),
+                          child: DripImage(o.thumb, logicalWidth: 48),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -370,20 +363,19 @@ class _LiveResults extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(o.title, style: AppText.mono(11)),
+                            Text(
+                              o.title,
+                              style: AppText.manrope(
+                                15,
+                                weight: FontWeight.w700,
+                              ),
+                            ),
                             const SizedBox(height: 2),
                             Text(
-                              '${formatPrice(o.price)} · @${o.creatorHandle}',
-                              style: AppText.mono(9, color: AppColors.cyan),
+                              formatPrice(o.price),
+                              style: AppText.mono(13, color: AppColors.muted),
                             ),
                           ],
-                        ),
-                      ),
-                      Text(
-                        '${o.rate}',
-                        style: AppText.display(
-                          14,
-                          color: context.palette.accent,
                         ),
                       ),
                     ],
@@ -393,7 +385,7 @@ class _LiveResults extends ConsumerWidget {
           ],
         );
       case 1:
-        if (people.isEmpty) return empty('PEOPLE');
+        if (people.isEmpty) return empty('people');
         return Column(
           children: [
             for (final h in people)
@@ -404,31 +396,30 @@ class _LiveResults extends ConsumerWidget {
           ],
         );
       default:
-        if (vibes.isEmpty) return empty('VIBES');
+        if (vibes.isEmpty) return empty('vibes');
         return Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final v in vibes)
-              Tap(
-                onTap: () => onVibe(v),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.elevated,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '✦ $v',
-                    style: AppText.mono(9, color: AppColors.cyan),
-                  ),
-                ),
-              ),
+            for (final v in vibes) Tap(onTap: () => onVibe(v), child: _Vibe(v)),
           ],
         );
     }
   }
+}
+
+class _Vibe extends StatelessWidget {
+  const _Vibe(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 48),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+    decoration: BoxDecoration(
+      color: AppColors.elevated,
+      borderRadius: BorderRadius.circular(16 * context.palette.roundness),
+    ),
+    child: Text(label, style: AppText.manrope(14.5, weight: FontWeight.w700)),
+  );
 }

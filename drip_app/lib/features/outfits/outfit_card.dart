@@ -49,9 +49,7 @@ class OutfitCard extends ConsumerWidget {
     final liked = ref.watch(fitMarksProvider).isLiked(outfit.id);
     final heart = Tap(
       onTap: () => toggleLikeWithToast(context, ref, outfit.id),
-      semanticLabel: liked
-          ? 'Unlike ${outfit.title}'
-          : 'Like ${outfit.title}',
+      semanticLabel: liked ? 'Unlike ${outfit.title}' : 'Like ${outfit.title}',
       child: Container(
         padding: style == OutfitCardStyle.plate
             ? const EdgeInsets.all(4)

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../motion.dart';
@@ -22,9 +24,8 @@ enum AppButtonStyle {
 
 /// The Drip button.
 ///
-/// The button owns its voice: every label is set in DM Mono caps, tracked
-/// like the spec-sheet labels around it, so a call to action reads the same on
-/// every screen. Headlines keep the poster face; buttons never shout in it.
+/// Labels are set in Manrope: DM Mono is for prices and data, and headlines
+/// keep the poster face. [caps] false says it in sentence case, a size up.
 /// Size follows [height] (36 small, 44 medium, 52 large) and the corner
 /// follows the active skin's roundness.
 class AppButton extends StatelessWidget {
@@ -37,6 +38,8 @@ class AppButton extends StatelessWidget {
     this.loading = false,
     this.padding,
     this.expand = true,
+    this.caps = true,
+    this.icon,
   });
 
   final String label;
@@ -48,6 +51,10 @@ class AppButton extends StatelessWidget {
   /// Defaults to a horizontal inset that scales with [height].
   final EdgeInsetsGeometry? padding;
   final bool expand;
+  final bool caps;
+
+  /// Shown before the label.
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -75,11 +82,11 @@ class AppButton extends StatelessWidget {
       ),
     };
     final small = height < 40;
-    final text = AppText.mono(
-      small ? 10.5 : 12,
+    final text = AppText.manrope(
+      caps ? (small ? 11 : 12.5) : (small ? 13 : 15),
       color: fg,
-      weight: FontWeight.w500,
-      letterSpacing: small ? 1 : 1.5,
+      weight: FontWeight.w800,
+      letterSpacing: caps ? 0.6 : 0,
     );
     final radius = (height * 0.3 * p.roundness).clamp(8.0, height / 2);
 
@@ -89,7 +96,11 @@ class AppButton extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.quick,
         curve: Motion.out,
-        height: height,
+        // Grows with large text instead of clipping it.
+        height: math.max(
+          height,
+          MediaQuery.textScalerOf(context).scale(text.fontSize!) * 1.4 + 14,
+        ),
         width: expand ? double.infinity : null,
         padding:
             padding ??
@@ -111,13 +122,25 @@ class AppButton extends StatelessWidget {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 1.6, color: fg),
                 )
-              : Text(
-                  label.toUpperCase(),
+              : Row(
                   key: const ValueKey('label'),
-                  style: text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: small ? 16 : 19, color: fg),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        caps ? label.toUpperCase() : label,
+                        style: text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
         ),
       ),

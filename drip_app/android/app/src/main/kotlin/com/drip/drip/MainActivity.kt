@@ -1,7 +1,10 @@
 package com.drip.drip
 
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -32,6 +35,41 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        // Store apps: which are installed (only packages named under <queries>
+        // in the manifest are visible), and opening a product page in one.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "drip/store_apps")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "installed" -> {
+                        val packages = call.argument<List<String>>("packages") ?: emptyList()
+                        result.success(packages.filter { packageManager.getLaunchIntentForPackage(it) != null })
+                    }
+                    "open" -> {
+                        val pkg = call.argument<String>("package")
+                        val url = call.argument<String>("url")
+                        result.success(pkg != null && url != null && openInApp(pkg, url))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun openInApp(pkg: String, url: String): Boolean {
+        val uri = Uri.parse(url)
+        if (uri.scheme != "https" && uri.scheme != "http") return false
+        val intent = Intent(Intent.ACTION_VIEW, uri)
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .setPackage(pkg)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        } catch (e: SecurityException) {
+            false
+        }
     }
 
     private fun setLauncherAlias(id: String, all: List<String>) {

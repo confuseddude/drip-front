@@ -2,17 +2,24 @@ import 'dart:async';
 
 import 'package:drip/data/providers.dart';
 import 'package:drip/data/repositories/account_repository.dart';
+import 'package:drip/data/repositories/activity_repository.dart';
 import 'package:drip/data/repositories/auth_repository.dart';
 import 'package:drip/data/repositories/colour_repository.dart';
 import 'package:drip/data/repositories/discovery_repository.dart';
 import 'package:drip/data/repositories/feed_repository.dart';
 import 'package:drip/data/repositories/outfit_repository.dart';
+import 'package:drip/data/repositories/posts_repository.dart';
 import 'package:drip/data/repositories/report_repository.dart';
+import 'package:drip/data/repositories/social_repository.dart';
 import 'package:drip/data/repositories/studio_repository.dart';
 import 'package:drip/data/repositories/stylist_repository.dart';
+import 'package:drip/data/repositories/tryon_repository.dart';
+import 'package:drip/data/repositories/wardrobe_import_repository.dart';
+import 'package:drip/data/repositories/wishlist_repository.dart';
 import 'package:drip/data/repositories/wardrobe_repository.dart';
+import 'package:drip/core/platform/notifications.dart';
 import 'package:drip/features/onboarding/local_selfie.dart';
-import 'package:drip/features/tour/tour.dart';
+import 'package:drip/features/hints/hints.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -80,11 +87,17 @@ List<Override> testOverrides(
   OutfitRepository? outfits,
   DiscoveryRepository? discovery,
   ReportRepository? reports,
-  bool tourAutoStart = false,
+  TryOnRepository? tryOns,
+  WishlistRepository? wishlist,
+  SocialRepository? social,
+  ActivityRepository? activity,
+  WardrobeRepository? wardrobe,
+  StudioRepository? studio,
+  bool hints = false,
 }) => [
   sharedPreferencesProvider.overrideWithValue(prefs),
-  // The first-run tour would cover every screen; tests start it by hand.
-  tourAutoStartProvider.overrideWithValue(tourAutoStart),
+  // Tips would pop over screens under test; hint tests turn them on.
+  hintsEnabledProvider.overrideWithValue(hints),
   authRepositoryProvider.overrideWithValue(
     auth ?? FakeAuthRepository(signedIn: signedIn),
   ),
@@ -95,8 +108,27 @@ List<Override> testOverrides(
   outfitRepositoryProvider.overrideWith(
     (_) => outfits ?? MockOutfitRepository(),
   ),
-  wardrobeRepositoryProvider.overrideWith((_) => MockWardrobeRepository()),
-  studioRepositoryProvider.overrideWith((_) => MockStudioRepository()),
+  wardrobeRepositoryProvider.overrideWith(
+    (_) => wardrobe ?? MockWardrobeRepository(),
+  ),
+  wardrobeImportRepositoryProvider.overrideWith(
+    (_) => MockWardrobeImportRepository(),
+  ),
+  notificationsProvider.overrideWithValue(const NoNotifications()),
+  studioRepositoryProvider.overrideWith(
+    (_) => studio ?? MockStudioRepository(),
+  ),
+  tryOnRepositoryProvider.overrideWith((_) => tryOns ?? MockTryOnRepository()),
+  wishlistRepositoryProvider.overrideWith(
+    (_) => wishlist ?? MockWishlistRepository(),
+  ),
+  socialRepositoryProvider.overrideWith(
+    (_) => social ?? MockSocialRepository(),
+  ),
+  activityRepositoryProvider.overrideWith(
+    (_) => activity ?? MockActivityRepository(),
+  ),
+  postsRepositoryProvider.overrideWith((_) => MockPostsRepository()),
   reportRepositoryProvider.overrideWith(
     (_) => reports ?? MockReportRepository(),
   ),

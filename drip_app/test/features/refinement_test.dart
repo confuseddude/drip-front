@@ -3,7 +3,6 @@ import 'package:drip/core/platform/app_icon.dart';
 import 'package:drip/core/theme/app_colors.dart';
 import 'package:drip/core/theme/app_text.dart';
 import 'package:drip/core/theme/drip_skin.dart';
-import 'package:drip/core/widgets/fit_hero.dart';
 import 'package:drip/core/widgets/tap.dart';
 import 'package:drip/data/mock/mock_content.dart';
 import 'package:drip/data/providers.dart';
@@ -20,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fakes.dart';
 import '../test_fonts.dart';
+import '../support/home_scroll.dart';
 
 /// Covers the refinement pass: floating nav (tap + swipe), Home → Fashion
 /// Scroll, reel interactions, the theme system and the launch sequence.
@@ -120,7 +120,7 @@ void main() {
       await t.tap(find.bySemanticsLabel('Studio'));
       await settle(t);
       expect(loc(container), '/studio');
-      expect(find.text('DRIP STUDIO'), findsOneWidget);
+      expect(find.text('Studio'), findsOneWidget);
       h.dispose();
     });
 
@@ -129,7 +129,7 @@ void main() {
       final h = t.ensureSemantics();
       await t.tap(find.bySemanticsLabel('Open the camera'));
       await settle(t);
-      expect(find.text('GARMENT CAPTURE'), findsOneWidget);
+      expect(find.text('Snap one piece'), findsOneWidget);
       h.dispose();
     });
 
@@ -234,26 +234,26 @@ void main() {
     testWidgets('swiping right on Home opens the camera', (t) async {
       await openHome(t);
       await swipe(t, const Offset(280, 430), 300);
-      expect(find.text('GARMENT CAPTURE'), findsOneWidget);
+      expect(find.text('Snap one piece'), findsOneWidget);
     });
 
-    testWidgets('only your own story circle is shown in v1', (t) async {
+    testWidgets('Home has no stories: Drip shares out instead', (t) async {
       await openHome(t);
-      expect(find.text('Your story'), findsOneWidget);
-      expect(find.text('@sofiamae'), findsNothing);
+      expect(find.text('Your story'), findsNothing);
+      expect(find.text("Today's pick"), findsOneWidget);
     });
   });
 
   group('home → fashion scroll', () {
     testWidgets('an occasion card opens the Scroll on fits for it', (t) async {
       await openHome(t);
-      expect(find.text('SHOP BY OCCASION'), findsOneWidget);
-      await t.ensureVisible(find.text('DATE NIGHT'));
-      await settle(t, 300);
-      await t.tap(find.text('DATE NIGHT'));
+      await scrollHomeTo(t, find.text('Shop by occasion'));
+      expect(find.text('Shop by occasion'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Fits for Date night').first);
       await settle(t, 1200);
       expect(find.byType(FashionScrollScreen), findsOneWidget);
-      expect(find.text('FITS FOR DATE NIGHT'), findsOneWidget);
+      // The top bar's occasion pill names it.
+      expect(find.text('Date night'), findsWidgets);
       container.read(routerProvider).pop();
       await settle(t, 700);
       expect(loc(container), '/home');
@@ -273,7 +273,7 @@ void main() {
       container.read(routerProvider).go('/scroll?id=o_gray');
       await settle(t, 900);
       expect(container.read(fitMarksProvider).isLiked('o_gray'), isFalse);
-      final centre = t.getCenter(find.byType(FitHero));
+      final centre = t.getCenter(find.byType(PageView));
       await t.tapAt(centre);
       await t.pump(const Duration(milliseconds: 60));
       await t.tapAt(centre);
@@ -303,27 +303,28 @@ void main() {
       await t.tap(tapLabelled('Save'));
       await settle(t, 400);
       expect(container.read(fitMarksProvider).isSaved('o_gray'), isTrue);
-      expect(find.text('SAVED TO YOUR VAULT'), findsOneWidget);
+      expect(find.text('Saved.'), findsOneWidget);
       // The library refetches (with the saved fit) and the toast times out.
       await settle(t, 3000);
       final lib = container.read(libraryProvider).requireValue;
       expect(lib.saved.map((o) => o.id), contains('o_gray'));
     });
 
-    testWidgets('comments and sharing say they come after the beta', (t) async {
+    testWidgets('no comments; Send opens the share sheet with the link', (
+      t,
+    ) async {
       await boot(t);
       await settle(t, 1600);
       container.read(routerProvider).go('/scroll?id=o_gray');
       await settle(t, 900);
+      expect(tapLabelled('Comments'), findsNothing);
       await t.tap(tapLabelled('Share'));
-      await settle(t, 300);
-      expect(find.text('SHARING IS COMING AFTER BETA ✦'), findsOneWidget);
-      expect(find.text('SHARE FIT'), findsNothing, reason: 'no sheet opened');
-      await settle(t, 2600); // the toast times out
-      await t.tap(tapLabelled('Comments'));
-      await settle(t, 300);
-      expect(find.text('COMMENTS IS COMING AFTER BETA ✦'), findsOneWidget);
-      expect(find.text('COMMENTS'), findsNothing, reason: 'no sheet opened');
+      await settle(t, 600);
+      expect(find.text('Send this fit'), findsOneWidget);
+      expect(find.textContaining('/f/o_gray'), findsOneWidget);
+      for (final l in ['WhatsApp', 'Stories', 'Copy link', 'More']) {
+        expect(tapLabelled(l), findsOneWidget, reason: l);
+      }
     });
 
     testWidgets('scrolling past the last loaded fit fetches the next page', (
@@ -348,7 +349,7 @@ void main() {
       await settle(t, 900);
       await t.fling(find.byType(PageView), const Offset(0, -400), 1800);
       await settle(t, 900);
-      expect(find.text("YOU'RE ALL CAUGHT UP"), findsOneWidget);
+      expect(find.text("That's all of them"), findsOneWidget);
     });
 
     testWidgets('an empty catalogue says fits are on their way', (t) async {
@@ -356,7 +357,7 @@ void main() {
       await settle(t, 1600);
       container.read(routerProvider).go('/scroll');
       await settle(t, 900);
-      expect(find.text('FRESH FITS INCOMING'), findsOneWidget);
+      expect(find.text('New fits are on their way'), findsOneWidget);
     });
   });
 
@@ -377,11 +378,19 @@ void main() {
     testWidgets('the theme bar switches the whole app and persists', (t) async {
       await boot(t);
       await settle(t, 1600);
-      container.read(routerProvider).go('/me');
+      container.read(routerProvider).go('/settings');
       await settle(t, 900);
       expect(container.read(savedSkinProvider), DripSkin.retroCyber);
       final target = tapLabelled('Aurora Cyan');
-      await t.ensureVisible(target);
+      // The bar lives in Settings, under Appearance.
+      await t.scrollUntilVisible(
+        target,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      // Clear of the floating bottom bar.
+      await Scrollable.ensureVisible(t.element(target), alignment: 0.4);
+      await settle(t, 200);
       await t.tap(target);
       await settle(t, 800);
       expect(container.read(savedSkinProvider), DripSkin.auroraCyan);

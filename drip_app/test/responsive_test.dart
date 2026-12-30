@@ -39,6 +39,14 @@ const _routes = [
   '/settings',
   '/privacy',
   '/photoshoot',
+  '/photoshoot/edit/gen_1',
+  '/wishlist',
+  '/u/sofiamae/wishlist',
+  '/wardrobe?show=clothes',
+  '/wardrobe?show=you',
+  '/wardrobe/import',
+  '/wardrobe/calendar',
+  '/wardrobe/calendar/2026-12-29',
 ];
 
 const _sizes = <String, Size>{

@@ -47,13 +47,9 @@ void main() {
   }
 
   Future<void> openFromHome(WidgetTester t) async {
-    await t.scrollUntilVisible(
-      find.text('Style Quiz'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await settle(t, 300);
-    await t.tap(find.text('Style Quiz'));
+    await t.tap(find.bySemanticsLabel(RegExp('Notifications and tools')));
+    await settle(t);
+    await t.tap(find.text('Style quiz'));
     await settle(t);
     expect(find.byType(StyleQuizScreen), findsOneWidget);
   }
@@ -62,12 +58,11 @@ void main() {
     t,
   ) async {
     await boot(t);
-    expect(find.text('10 QUICK TAPS'), findsOneWidget);
     await openFromHome(t);
 
     for (final (i, q) in styleQuiz.indexed) {
       expect(find.text(q.question.toUpperCase()), findsOneWidget);
-      expect(find.text('${i + 1}/${styleQuiz.length}'), findsOneWidget);
+      expect(find.text('${i + 1} of ${styleQuiz.length}'), findsOneWidget);
       await t.tap(find.text(q.options.first.label));
       await settle(t, 800);
     }
@@ -85,12 +80,8 @@ void main() {
 
     await t.tap(find.text('BACK TO HOME'));
     await settle(t);
-    await t.scrollUntilVisible(
-      find.text('Style Quiz'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('RETAKE'), findsOneWidget);
+    // Still there to take again.
+    await openFromHome(t);
   });
 
   testWidgets('skip and back move between questions without answering', (
@@ -99,10 +90,10 @@ void main() {
     await boot(t);
     container.read(routerProvider).push('/quiz');
     await settle(t);
-    await t.tap(find.text('SKIP'));
+    await t.tap(find.text('Skip'));
     await settle(t);
     expect(find.text(styleQuiz[1].question.toUpperCase()), findsOneWidget);
-    await t.tap(find.text('BACK'));
+    await t.tap(find.text('Back'));
     await settle(t);
     expect(find.text(styleQuiz[0].question.toUpperCase()), findsOneWidget);
   });

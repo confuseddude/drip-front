@@ -8,7 +8,7 @@ class StylistState {
   const StylistState({
     this.occasion = 'Concert',
     this.vibe = 'Experimental Cyber',
-    this.restrictToWardrobe = true,
+    this.restrictToWardrobe = false,
     this.blueprint = const AsyncData(null),
   });
 
@@ -55,7 +55,6 @@ class StylistController extends Notifier<StylistState> {
     state = state.copyWith(blueprint: result);
     return result.value;
   }
-
 }
 
 /// Occasion and vibe labels Taylor accepts (from `GET /meta`).

@@ -1,15 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/env.dart';
+import 'core/errors/error_reporter.dart';
+import 'data/api/kept_answers.dart';
 import 'data/providers.dart';
+import 'data/repositories/local_store.dart';
+import 'features/home/warm_up.dart';
 
-Future<void> main() async {
+/// Everything runs in a zone that hands uncaught errors to the app's own
+/// error reports (see [ErrorReporter]).
+void main() {
+  runZonedGuarded(_start, ErrorReporter.instance.recordError);
+}
+
+Future<void> _start() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ErrorReporter.instance.install();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -19,9 +34,14 @@ Future<void> main() async {
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
-  await SystemChrome.setPreferredOrientations(const [
-    DeviceOrientation.portraitUp,
-  ]);
+  SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp])
+      .ignore();
+
+  // Android's system Photo Picker: the user picks, the app sees only those
+  // photos, and no gallery permission is ever asked for (Google Play's photo
+  // policy). Falls back to the system file picker on older phones.
+  final picker = ImagePickerPlatform.instance;
+  if (picker is ImagePickerAndroid) picker.useAndroidPhotoPicker = true;
 
   if (!Env.isConfigured) {
     runApp(const _MissingConfigApp());
@@ -30,15 +50,25 @@ Future<void> main() async {
 
   // Supabase is only for sign-in (session storage + token refresh); the app
   // talks to the Drip API for everything else.
-  await Supabase.initialize(
-    url: Env.supabaseUrl,
-    publishableKey: Env.supabasePublishableKey,
-  );
-  final prefs = await SharedPreferences.getInstance();
+  // Read alongside the saved preferences: neither waits for the other.
+  final (_, prefs, kept) = await (
+    Supabase.initialize(
+      url: Env.supabaseUrl,
+      publishableKey: Env.supabasePublishableKey,
+    ),
+    SharedPreferences.getInstance().then((prefs) {
+      decodeFirstPick(LocalStore(prefs));
+      return prefs;
+    }),
+    KeptAnswers.open(),
+  ).wait;
 
   runApp(
     ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        keptAnswersProvider.overrideWithValue(kept),
+      ],
       // Surface failures in the UI (error states) instead of silently retrying.
       retry: (retryCount, error) => null,
       child: const DripApp(),

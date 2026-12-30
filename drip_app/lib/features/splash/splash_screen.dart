@@ -9,9 +9,10 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/widgets/brand.dart';
 import '../../core/widgets/drip_image.dart';
+import '../../core/widgets/fit_stage.dart';
 import '../../data/providers.dart';
 import '../home/feed_controller.dart';
-import '../outfits/outfit_controller.dart';
+import '../home/today_pick.dart';
 import '../session/session_controller.dart';
 
 /// Launch sequence, ~1.1s and skippable with a tap:
@@ -21,8 +22,8 @@ import '../session/session_controller.dart';
 ///   0.46–0.78  "ESTD 2077 · FOR THE VIBE" settles in beneath
 ///   1.00       hand-off to Home (or Welcome), which cross-fades in
 ///
-/// While it plays, the feed, stories and catalogue are already loading and the
-/// first images are decoding, so Home appears with content, not placeholders.
+/// While it plays, the feed is already loading and its first picture is
+/// decoding, so Home appears with content, not placeholders.
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
@@ -51,15 +52,20 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   /// Start the data Home needs and decode its first images.
   void _prewarm() {
     if (!ref.read(sessionProvider).signedIn) return;
-    ref.read(storiesProvider);
-    ref.read(libraryProvider);
     ref.read(feedProvider.future).then((feed) {
       if (!mounted) return;
-      for (final o in feed.items.take(3)) {
-        if (o.image.isNotEmpty) {
-          precacheImage(dripImageProvider(o.image), context);
-        }
-      }
+      // The one picture Home opens on, at the size it's shown.
+      final pick = feed.items.firstOrNull;
+      if (pick == null || pick.image.isEmpty) return;
+      precacheImage(
+        dripImageFor(
+          context,
+          FitPicture.source(pick),
+          TodayPick.pictureWidth(MediaQuery.of(context)),
+        ),
+        context,
+        onError: (_, _) {},
+      );
     }, onError: (_) {});
   }
 
@@ -67,15 +73,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (!mounted || _left) return;
     _left = true;
     final session = ref.read(sessionProvider);
-    // Onboarding finished but its close never shown (the app was closed on
-    // the way back from Google): open on it, so a returning user still gets
-    // asked before anything on their account changes.
-    final ready = ref.read(localStoreProvider).firstRunPending;
+    // Signed in with onboarding still to finish: carry on where it stopped.
+    // So does a launch with picks still waiting for the account.
+    final store = ref.read(localStoreProvider);
+    final unfinished = store.firstRunPending || store.prefsPending;
     context.go(
       !session.signedIn
           ? '/welcome'
-          : ready
-          ? '/ready'
+          : unfinished
+          ? '/start'
           : '/home',
     );
   }

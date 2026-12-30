@@ -117,47 +117,47 @@ void main() {
 
   testWidgets('tapping a garment slides up its piece, with BUY', (t) async {
     await openFit(t);
-    expect(find.text('SHOP THE LOOK'), findsNothing);
+    expect(find.text('Shop this fit'), findsNothing);
 
     await tapCollage(t, 0.5, 0.3);
-    expect(find.text('SHOP THE LOOK'), findsOneWidget);
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(find.text('Shop this fit'), findsOneWidget);
+    expect(find.text('1 of 2'), findsOneWidget);
     expect(find.text('Vintage Hoodie'), findsOneWidget);
-    expect(find.text('BUY ON SNITCH'), findsOneWidget);
+    expect(find.text('Buy it at Snitch'), findsOneWidget);
 
     // Swiping shows the fit's other pieces.
     await t.drag(find.byType(PageView).last, const Offset(-240, 0));
     await settle(t);
-    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('2 of 2'), findsOneWidget);
     expect(find.text('Platform Boots'), findsOneWidget);
-    expect(find.text('NO STORE LINK YET'), findsOneWidget);
+    expect(find.text('No shop link yet'), findsOneWidget);
 
     // Tapping the dimmed fit closes it.
     await t.tapAt(const Offset(195, 140));
     await settle(t);
-    expect(find.text('SHOP THE LOOK'), findsNothing);
+    expect(find.text('Shop this fit'), findsNothing);
   });
 
   testWidgets('a tap on the shoes opens on the shoes', (t) async {
     await openFit(t);
     await tapCollage(t, 0.5, 0.9);
-    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('2 of 2'), findsOneWidget);
     expect(find.text('Platform Boots'), findsOneWidget);
   });
 
-  testWidgets('+ STUDIO puts it on the canvas; + WARDROBE saves it', (t) async {
+  testWidgets('it goes on the canvas, or into the wardrobe', (t) async {
     await openFit(t);
     await tapCollage(t, 0.5, 0.3);
 
-    await t.tap(find.text('+ STUDIO'));
+    await t.tap(find.text('Add to canvas'));
     await settle(t);
     expect(container.read(studioProvider).worn['TOPS']?.id, 'sp_hoodie');
-    expect(find.text('OPEN CANVAS →'), findsOneWidget);
+    expect(find.text('Open the canvas'), findsOneWidget);
 
-    await t.tap(find.text('+ WARDROBE'));
+    await t.tap(find.text('I own this'));
     await settle(t);
     final items = container.read(wardrobeProvider).value ?? const [];
     expect(items.any((i) => i.garmentId == 'sp_hoodie'), isTrue);
-    expect(find.text('IN WARDROBE ✓'), findsOneWidget);
+    expect(find.text('In your wardrobe'), findsOneWidget);
   });
 }

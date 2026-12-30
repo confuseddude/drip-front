@@ -109,8 +109,8 @@ class _FitPiecesSheetState extends State<FitPiecesSheet> {
                     onTap: widget.onClose,
                     semanticLabel: 'Close',
                     child: const SizedBox(
-                      width: 44,
-                      height: 40,
+                      width: 48,
+                      height: 48,
                       child: Icon(
                         Icons.close_rounded,
                         size: 20,
@@ -119,18 +119,14 @@ class _FitPiecesSheetState extends State<FitPiecesSheet> {
                     ),
                   ),
                   Text(
-                    'SHOP THE LOOK',
-                    style: AppText.mono(
-                      11,
-                      weight: FontWeight.w500,
-                      letterSpacing: 1.4,
-                    ),
+                    'Shop this fit',
+                    style: AppText.manrope(16, weight: FontWeight.w800),
                   ),
                   const Spacer(),
                   if (pieces.length > 1)
                     Text(
-                      '${_index + 1} / ${pieces.length}',
-                      style: AppText.mono(10, color: AppColors.muted),
+                      '${_index + 1} of ${pieces.length}',
+                      style: AppText.manrope(13, color: AppColors.muted),
                     ),
                 ],
               ),
@@ -151,7 +147,7 @@ class _FitPiecesSheetState extends State<FitPiecesSheet> {
           ),
         ),
         SizedBox(
-          height: 170,
+          height: 184,
           child: AnimatedSwitcher(
             duration: Motion.dur(context, Motion.quick),
             child: _PieceDetails(key: ValueKey(_index), piece: piece),
@@ -162,8 +158,8 @@ class _FitPiecesSheetState extends State<FitPiecesSheet> {
   }
 }
 
-/// The piece in focus: store and price, name, what it is; + STUDIO and
-/// + WARDROBE, and BUY on the store's page.
+/// The piece in focus: store and price, name, what it is; onto the canvas,
+/// into the wardrobe, or off to the shop.
 class _PieceDetails extends ConsumerStatefulWidget {
   const _PieceDetails({super.key, required this.piece});
   final OutfitPiece piece;
@@ -181,7 +177,7 @@ class _PieceDetailsState extends ConsumerState<_PieceDetails> {
     try {
       final g = await ref.read(garmentForPieceProvider(widget.piece).future);
       if (g == null && mounted) {
-        showDripToast(context, "This piece isn't in the Drip catalogue yet");
+        showDripToast(context, "This piece isn't in the Drip catalogue yet.");
       }
       return g;
     } catch (e) {
@@ -208,7 +204,7 @@ class _PieceDetailsState extends ConsumerState<_PieceDetails> {
     final c = ref.read(studioProvider.notifier)..setCategory(g.category);
     final note = c.select(g);
     Haptics.commit();
-    // The button turns into OPEN CANVAS; a toast would cover the sheet.
+    // The button turns into Open the canvas; a toast would cover the sheet.
     if (note != null) showDripToast(context, note);
   }
 
@@ -241,8 +237,8 @@ class _PieceDetailsState extends ConsumerState<_PieceDetails> {
         (ref.watch(wardrobeProvider).value ?? const []).any(
           (i) => i.garmentId == garment.id,
         );
-    final store = piece.brand.toUpperCase();
-    final kind = (piece.subcategory ?? piece.slot).toUpperCase();
+    final store = piece.brand;
+    final kind = piece.subcategory ?? piece.slot;
     final link = piece.buyUrl;
 
     return Padding(
@@ -251,36 +247,41 @@ class _PieceDetailsState extends ConsumerState<_PieceDetails> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            [
-              if (store.isNotEmpty) store,
-              if (piece.price > 0) formatPrice(piece.price),
-            ].join(' · '),
+            piece.name.isEmpty
+                ? kind[0].toUpperCase() + kind.substring(1).toLowerCase()
+                : piece.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppText.mono(10, color: AppColors.cyan),
+            style: AppText.manrope(17, weight: FontWeight.w800),
           ),
-          const SizedBox(height: 3),
-          Text(
-            piece.name.isEmpty ? kind : piece.name,
+          const SizedBox(height: 2),
+          Text.rich(
+            TextSpan(
+              text: [
+                if (store.isNotEmpty) store,
+                if (piece.owned && !inWardrobe) 'you own one like this',
+              ].join(', '),
+              children: [
+                if (piece.price > 0)
+                  TextSpan(
+                    text: '  ${formatPrice(piece.price)}',
+                    style: AppText.mono(14),
+                  ),
+              ],
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppText.manrope(15, weight: FontWeight.w700),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            '$kind · IN THIS FIT',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.mono(9, color: AppColors.muted, letterSpacing: 1),
+            style: AppText.manrope(14, color: AppColors.muted),
           ),
           const Spacer(),
           Row(
             children: [
               Expanded(
                 child: AppButton(
-                  label: onCanvas ? 'OPEN CANVAS →' : '+ STUDIO',
+                  label: onCanvas ? 'Open the canvas' : 'Add to canvas',
+                  caps: false,
                   style: AppButtonStyle.outline,
-                  height: 40,
+                  height: 48,
                   loading: _studioBusy,
                   onPressed: () => _toStudio(onCanvas),
                 ),
@@ -288,9 +289,10 @@ class _PieceDetailsState extends ConsumerState<_PieceDetails> {
               const SizedBox(width: 10),
               Expanded(
                 child: AppButton(
-                  label: inWardrobe ? 'IN WARDROBE ✓' : '+ WARDROBE',
+                  label: inWardrobe ? 'In your wardrobe' : 'I own this',
+                  caps: false,
                   style: AppButtonStyle.outline,
-                  height: 40,
+                  height: 48,
                   loading: _wardrobeBusy,
                   onPressed: inWardrobe ? null : _toWardrobe,
                 ),
@@ -300,11 +302,11 @@ class _PieceDetailsState extends ConsumerState<_PieceDetails> {
           const SizedBox(height: 8),
           AppButton(
             label: link == null
-                ? 'NO STORE LINK YET'
+                ? 'No shop link yet'
                 : store.isEmpty
-                ? 'BUY'
-                : 'BUY ON $store',
-            height: 42,
+                ? 'Buy it'
+                : 'Buy it at $store',
+            caps: false,
             onPressed: link == null
                 ? null
                 : () => openProductPage(context, piece),

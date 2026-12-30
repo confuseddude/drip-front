@@ -2,7 +2,7 @@ name: drip
 description: "Drip — the outfit-of-the-day social app. Scroll, vibe, save and build fits."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.13.4
@@ -22,6 +22,14 @@ dependencies:
   url_launcher: ^6.3.2
   # The app's own folder for the selfie, which stays on the device.
   path_provider: ^2.1.5
+  flutter_local_notifications: ^22.3.2
+  exif: ^3.3.0
+  google_mlkit_face_detection: ^0.15.1
+  google_mlkit_pose_detection: ^0.16.1
+  image_picker_android: ^0.8.13+25
+  image_picker_platform_interface: ^2.11.2
+  share_plus: ^13.3.1
+  gal: ^3.0.2
 
 dev_dependencies:
   flutter_test:
@@ -29,19 +37,26 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
 
+  fake_async: any
 flutter:
   uses-material-design: true
 
   assets:
     - assets/images/
+    - assets/scenes/
     - assets/icons/
     - assets/themes/
     - assets/brand/
     # Brand logos for the onboarding Labels step: Simple Icons (CC0 set,
     # simpleicons.org), viewBox cropped to the ink. Trademarks of their owners.
     - assets/brands/
-    # Occasion photos (Unsplash, free licence; credits in occasions.dart).
+    # Shop by brand: each brand's own logo, from its own site, trimmed. They
+    # stay their owners' trademarks and only label that brand's clothes.
+    - assets/brands/logos/
+    # Occasion photos (Pexels, free licence; credits in occasions.dart).
     - assets/occasions/
+    # Onboarding photos (Pexels; credits in assets/onboarding/CREDITS.md).
+    - assets/onboarding/
 
   fonts:
     - family: DM Mono
